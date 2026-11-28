@@ -51,6 +51,39 @@ def _new_bus():
     return dbus.bus.BusConnection(kind)
 
 
+OWN_PREFIX = "com.victronenergy.pvinverter.foxess_"
+
+
+def used_device_instances(exclude_prefix: str = OWN_PREFIX) -> dict[int, list[str]]:
+    """DeviceInstance -> dbus services that already use it (all Victron services)."""
+    import dbus
+
+    bus = _new_bus()
+    used: dict[int, list[str]] = {}
+    try:
+        names = [str(n) for n in bus.list_names()]
+        for name in names:
+            if not name.startswith("com.victronenergy.") or name.startswith(exclude_prefix):
+                continue
+            try:
+                obj = bus.get_object(name, "/DeviceInstance", introspect=False)
+                value = obj.GetValue(dbus_interface="com.victronenergy.BusItem", timeout=2)
+            except dbus.exceptions.DBusException:
+                continue  # service without /DeviceInstance (settings, system, ...)
+            try:
+                used.setdefault(int(value), []).append(name)
+            except (TypeError, ValueError):
+                continue
+    finally:
+        bus.close()
+    return used
+
+
+def instance_conflicts(wanted: list[int], exclude_prefix: str = OWN_PREFIX) -> dict[int, list[str]]:
+    used = used_device_instances(exclude_prefix)
+    return {i: used[i] for i in wanted if i in used}
+
+
 class PvInverterService:
     def __init__(self, cfg: InverterConfig, strings: int = 4) -> None:
         from vedbus import VeDbusService  # noqa: PLC0415 - only available on Venus OS

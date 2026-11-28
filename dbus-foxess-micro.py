@@ -22,14 +22,24 @@ from foxess import __version__, config as cfgmod, server  # noqa: E402
 log = logging.getLogger("foxess")
 
 STALE_CHECK_INTERVAL = 15
+STARTUP_DELAY = int(os.environ.get("FOXESS_STARTUP_DELAY", "20"))
+CONFLICT_RECHECK = 300
 
 
 class Manager:
     """Maps inverter serials to their Victron services. Runs in the main thread."""
 
-    def __init__(self, cfg: cfgmod.Config, service_factory) -> None:
+    def __init__(self, cfg: cfgmod.Config, service_factory, conflicts: dict[int, list[str]] | None = None) -> None:
         self.cfg = cfg
-        self.services = {inv.sn: service_factory(inv) for inv in cfg.inverters}
+        conflicts = conflicts or {}
+        self.blocked = {inv.sn: inv for inv in cfg.inverters if inv.deviceinstance in conflicts}
+        for inv in self.blocked.values():
+            log.error(
+                "[%s] deviceinstance %d ist bereits vergeben an %s - Wechselrichter wird NICHT angemeldet. "
+                "Bitte in config.ini eine freie deviceinstance waehlen.",
+                inv.section, inv.deviceinstance, ", ".join(conflicts[inv.deviceinstance]),
+            )
+        self.services = {inv.sn: service_factory(inv) for inv in cfg.inverters if inv.sn not in self.blocked}
         self.last_seen: dict[str, float] = {}
         self.offline: set[str] = set(self.services)
         self.unknown_reported: set[str] = set()
@@ -37,6 +47,8 @@ class Manager:
     def _known(self, serial: str) -> bool:
         if serial in self.services:
             return True
+        if serial in self.blocked:
+            return False  # already reported at startup
         if serial not in self.unknown_reported:
             self.unknown_reported.add(serial)
             log.warning(
@@ -106,15 +118,22 @@ def main() -> int:
 
     from gi.repository import GLib
 
+    conflicts: dict[int, list[str]] = {}
     if args.dry_run:
         from foxess.victron import PrintService as Service
     else:
         from dbus.mainloop.glib import DBusGMainLoop
 
         DBusGMainLoop(set_as_default=True)
-        from foxess.victron import PvInverterService as Service
+        from foxess.victron import PvInverterService as Service, instance_conflicts
 
-    manager = Manager(cfg, Service)
+        # Other drivers may still be starting after a reboot: give them a moment.
+        time.sleep(STARTUP_DELAY)
+        conflicts = instance_conflicts([inv.deviceinstance for inv in cfg.inverters])
+
+    manager = Manager(cfg, Service, conflicts)
+    if not manager.services:
+        log.error("Kein Wechselrichter angemeldet (alle deviceinstances belegt) - pruefe config.ini")
 
     def later(fn):
         return lambda *a: GLib.idle_add(fn, *a)
@@ -143,6 +162,22 @@ def main() -> int:
         return manager.check_stale()
 
     GLib.timeout_add_seconds(STALE_CHECK_INTERVAL, watchdog)
+
+    if not args.dry_run:
+        ours = {svc.cfg.deviceinstance: svc.cfg for svc in manager.services.values()}
+
+        def recheck_conflicts() -> bool:
+            try:
+                for inst, names in instance_conflicts(list(ours)).items():
+                    log.warning(
+                        "[%s] deviceinstance %d wird inzwischen AUCH von %s benutzt - bitte eine der "
+                        "beiden Instanzen aendern!", ours[inst].section, inst, ", ".join(names),
+                    )
+            except Exception:  # noqa: BLE001 - diagnostics must never stop the service
+                log.debug("Instanz-Nachpruefung fehlgeschlagen", exc_info=True)
+            return True
+
+        GLib.timeout_add_seconds(CONFLICT_RECHECK, recheck_conflicts)
     try:  # PyGObject >= 3.52
         from gi.repository import GLibUnix
         signal_add = GLibUnix.signal_add

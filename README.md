@@ -116,6 +116,20 @@ acposition=acinput
 | `acposition` | `acinput` (AC-Eingang) oder `acoutput` (AC-Ausgang des Multi/Quattro); `acinput2` ist ebenfalls möglich |
 | `maxpower` | optional, in W |
 
+**Doppelte Geräteinstanzen werden verhindert.** Beim Start wartet der Dienst 20 Sekunden,
+damit andere Treiber fertig hochfahren können. Dann prüft er alle Victron-Geräte auf dem
+dbus. Ist eine `deviceinstance` aus der `config.ini` schon vergeben, wird **dieser eine**
+Wechselrichter nicht angemeldet, die übrigen laufen normal weiter. Im Log steht dann, welches
+Gerät die Nummer schon belegt:
+
+```
+ERROR foxess: [INVERTER0] deviceinstance 38 ist bereits vergeben an com.victronenergy.pvinverter.fronius_... -
+Wechselrichter wird NICHT angemeldet. Bitte in config.ini eine freie deviceinstance waehlen.
+```
+
+Alle 5 Minuten prüft der Dienst erneut. Taucht später ein anderes Gerät mit derselben Nummer
+auf, erscheint eine Warnung im Log.
+
 **Seriennummer unbekannt?** Einfach verbinden lassen. Unbekannte Wechselrichter erscheinen im
 Log mit fertigem Konfigurationsschnipsel:
 
