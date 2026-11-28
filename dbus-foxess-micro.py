@@ -107,7 +107,8 @@ def main() -> int:
         return 1
 
     logging.basicConfig(level=cfg.loglevel, format="%(levelname)s %(name)s: %(message)s")
-    log.info("dbus-foxess-micro %s, %d Wechselrichter konfiguriert", __version__, len(cfg.inverters))
+    log.info("===== Start dbus-foxess-micro v%s =====", __version__)
+    log.info("%d Wechselrichter konfiguriert", len(cfg.inverters))
 
     def path(p: str) -> str:
         return p if os.path.isabs(p) else os.path.join(HERE, p)

@@ -29,4 +29,6 @@ chmod 755 "$RC"
 ln -sfn "$DIR/service" "/service/$NAME"
 sleep 2
 svc -t "/service/$NAME" 2>/dev/null || true
-echo ">> Installiert. Log ansehen: tail -F /var/log/$NAME/current | tai64nlocal"
+echo ">> Version $(cat "$DIR/version.txt") installiert."
+echo ">> Neueste Version auf GitHub: $(wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/main/version.txt 2>/dev/null || echo "(nicht abrufbar)")"
+echo ">> Log ansehen: tail -F /var/log/$NAME/current | tai64nlocal"

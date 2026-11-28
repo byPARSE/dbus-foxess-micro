@@ -76,6 +76,17 @@ cp -r /tmp/dbus-foxess-micro-main/. /data/dbus-foxess-micro/
 sh /data/dbus-foxess-micro/install.sh
 ```
 
+**Version prüfen:**
+
+```sh
+cat /data/dbus-foxess-micro/version.txt                                                 # installiert
+wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/main/version.txt   # neueste
+```
+
+`install.sh` zeigt beide Versionen am Ende an. Jeder Start des Dienstes schreibt eine Zeile
+`===== Start dbus-foxess-micro vX.Y.Z =====` ins Log. So sieht man, welcher Log-Abschnitt von
+welcher Version stammt.
+
 Updates laufen genauso. Die `config.ini` bleibt dabei erhalten. Der Dienst liegt unter `/data`
 und übersteht dadurch Firmware-Updates, gestartet wird er über `/data/rc.local`.
 
