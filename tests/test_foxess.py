@@ -1,0 +1,135 @@
+import os
+import sys
+import tempfile
+import textwrap
+import unittest
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+from foxess import config, protocol, telemetry  # noqa: E402
+import fake_inverter  # noqa: E402
+
+
+class ProtocolTest(unittest.TestCase):
+    def test_crc_known_vector(self):
+        # CRC-16/MODBUS check value for "123456789"
+        self.assertEqual(protocol.crc16_modbus(b"123456789"), 0x4B37)
+
+    def test_roundtrip_and_split_stream(self):
+        frame = fake_inverter.registration("66QABC123")
+        buf = bytearray(b"\x00garbage" + frame[:10])
+        self.assertEqual(protocol.extract_frames(buf), [])
+        buf.extend(frame[10:] + frame)
+        frames = protocol.extract_frames(buf)
+        self.assertEqual(len(frames), 2)
+        self.assertTrue(all(f.valid_crc for f in frames))
+        self.assertEqual(protocol.registration_serial(frames[0]), "66QABC123")
+        self.assertEqual(buf, bytearray())
+
+    def test_bad_crc_flagged(self):
+        frame = bytearray(fake_inverter.registration("X1"))
+        frame[12] ^= 0xFF
+        (f,) = protocol.extract_frames(bytearray(frame))
+        self.assertFalse(f.valid_crc)
+
+    def test_bootstrap_sequence(self):
+        b = protocol.Bootstrap()
+        reg = protocol.extract_frames(bytearray(fake_inverter.registration("S1")))[0]
+        r1 = protocol.extract_frames(bytearray(b.response_for(reg)))[0]
+        self.assertEqual(r1.device[0], reg.device[0] | 0x80)
+        self.assertEqual(r1.func, reg.func + 0x82)
+        self.assertEqual(r1.payload, b"\x01\x01\x01\x00\x00")
+        f17 = protocol.extract_frames(bytearray(fake_inverter.short_frame(17)))[0]
+        f14 = protocol.extract_frames(bytearray(fake_inverter.short_frame(14)))[0]
+        self.assertIsNotNone(b.response_for(f17))
+        self.assertIsNotNone(b.response_for(f14))
+        self.assertTrue(b.done)
+
+    def test_product_info(self):
+        f = protocol.extract_frames(bytearray(fake_inverter.product_info("Q1-2400-E", "1.22")))[0]
+        self.assertEqual(protocol.product_info(f), {"model": "Q1-2400-E", "firmware": "1.22"})
+
+
+class TelemetryTest(unittest.TestCase):
+    def test_decode(self):
+        f = protocol.extract_frames(bytearray(fake_inverter.telemetry(7, 1234.5)))[0]
+        self.assertTrue(protocol.is_telemetry(f))
+        t = telemetry.decode(f.payload, "Q1-2400-E")
+        self.assertEqual(len(t.strings), 4)
+        self.assertAlmostEqual(t.ac_voltage, 231.0, places=1)
+        self.assertAlmostEqual(t.ac_frequency, 49.98, places=1)
+        self.assertAlmostEqual(t.energy_total, 1234.5, places=2)
+        self.assertAlmostEqual(t.temperature, 38.5, places=1)
+        self.assertEqual(t.state, telemetry.STATE_RUNNING)
+        self.assertEqual(t.sequence, 7)
+
+    def test_forum_reference_scaling(self):
+        # forum capture of a Q1: raw offset 12 = 7393 -> 231.03 V
+        p = bytearray(238)
+        p[12:14] = (7393).to_bytes(2, "big")
+        self.assertAlmostEqual(telemetry.decode(bytes(p), "Q1-2000-E").ac_voltage, 231.0, places=1)
+
+    def test_m1_has_two_strings(self):
+        self.assertEqual(len(telemetry.decode(bytes(238), "M1-800-E").strings), 2)
+
+
+class ConfigTest(unittest.TestCase):
+    def _load(self, text):
+        with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as fh:
+            fh.write(textwrap.dedent(text))
+        try:
+            return config.load(fh.name)
+        finally:
+            os.unlink(fh.name)
+
+    def test_valid(self):
+        c = self._load("""
+            [INVERTER0]
+            name=Garagendach
+            sn=66Q1
+            deviceinstance=38
+            phase=l1
+            acposition=acoutput
+
+            [INVERTER1]
+            name=Carport
+            sn=66Q2
+            deviceinstance=39
+            phase=3P
+            acposition=acinput
+        """)
+        self.assertEqual(len(c.inverters), 2)
+        self.assertEqual(c.inverters[0].phase, "L1")
+        self.assertEqual(c.inverters[0].position, 1)
+        self.assertEqual(c.listen_port, 14431)
+        self.assertIn("66Q2", c.by_serial())
+
+    def test_duplicate_instance(self):
+        with self.assertRaises(config.ConfigError):
+            self._load("""
+                [INVERTER0]
+                sn=A
+                deviceinstance=38
+                [INVERTER1]
+                sn=B
+                deviceinstance=38
+            """)
+
+    def test_bad_phase(self):
+        with self.assertRaises(config.ConfigError):
+            self._load("""
+                [INVERTER0]
+                sn=A
+                deviceinstance=38
+                phase=L4
+            """)
+
+    def test_sample_config_parses(self):
+        c = config.load(os.path.join(ROOT, "config.sample.ini"))
+        self.assertEqual(c.inverters[0].name, "Garagendach")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Simulate a FoxESS micro inverter talking to dbus-foxess-micro (for testing).
+
+    python3 tools/fake_inverter.py --host 127.0.0.1 --serial 66QTEST0001 --interval 5
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import random
+import socket
+import ssl
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from foxess import protocol  # noqa: E402
+
+DEV = b"\x01\x23\x45\x67"
+
+
+def registration(serial: str) -> bytes:
+    sn = serial.encode()
+    payload = (b"\x01\x00\x01\x31" + bytes([len(sn)]) + sn).ljust(28, b"\x00")
+    return protocol.make_frame(protocol.START_7E, DEV, 0x10, payload, protocol.END_7E)
+
+
+def product_info(model: str, fw: str) -> bytes:
+    payload = (b"M1V122\x00Q1-E\x00" + model.encode() + b"\x00" + fw.encode() + b"\x00").ljust(108, b"\x00")
+    return protocol.make_frame(protocol.START_7E, protocol.DEVICE_PRODUCT_INFO, 0, payload, protocol.END_7E)
+
+
+def telemetry(seq: int, energy_kwh: float) -> bytes:
+    p = bytearray(238)
+
+    def put(off: int, val: int, signed: bool = False) -> None:
+        p[off : off + 2] = int(val).to_bytes(2, "big", signed=signed)
+
+    strings = []
+    for _ in range(4):
+        v, i = 31 + random.random() * 4, 3 + random.random() * 2
+        strings.append((v, i, round(v * i)))
+    pv = sum(s[2] for s in strings)
+    ac = round(pv * 0.96)
+    put(6, ac, signed=True)
+    put(12, round(231.0 * 32))
+    put(14, round(ac / 231.0 * 512))
+    put(16, round(49.98 * 128))
+    for (off_v, off_i, off_p), (v, i, w) in zip(((36, 38, 40), (42, 44, 46), (48, 50, 52), (54, 56, 58)), strings):
+        put(off_v, round(v * 256))
+        put(off_i, round(i * 512))
+        put(off_p, w)
+    put(62, round(38.5 * 32), signed=True)
+    put(66, seq)
+    raw = round(energy_kwh * 128)
+    put(70, raw & 0xFFFF)
+    put(72, raw >> 16)
+    put(154, 4)
+    put(156, 4)
+    return protocol.make_frame(protocol.START_7E, protocol.DEVICE_TELEMETRY, 0, bytes(p), protocol.END_7E)
+
+
+def short_frame(total_len: int) -> bytes:
+    """Bootstrap step frames are identified by their total length (17 / 14)."""
+    return protocol.make_frame(protocol.START_7E, DEV, 0x20, b"\x00" * (total_len - 13), protocol.END_7E)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=14431)
+    ap.add_argument("--serial", default="66QTEST0001")
+    ap.add_argument("--model", default="Q1-2400-E")
+    ap.add_argument("--interval", type=float, default=5)
+    ap.add_argument("--count", type=int, default=0, help="0 = endlos")
+    a = ap.parse_args()
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((a.host, a.port), timeout=10) as raw, ctx.wrap_socket(raw) as s:
+        s.settimeout(5)
+        buf = bytearray()
+
+        def expect_reply(what: str) -> None:
+            while True:
+                frames = protocol.extract_frames(buf)
+                if frames:
+                    print(f"  <- {what}: {frames[0].raw.hex(' ')}")
+                    return
+                buf.extend(s.recv(4096))
+
+        s.sendall(registration(a.serial))
+        expect_reply("Registrierungs-ACK")
+        s.sendall(short_frame(17))
+        expect_reply("ACK 2")
+        s.sendall(short_frame(14))
+        expect_reply("ACK 3")
+        s.sendall(product_info(a.model, "1.22"))
+        energy, seq, n = 1234.5, 0, 0
+        while a.count == 0 or n < a.count:
+            seq, n = seq + 1, n + 1
+            energy += 0.01
+            s.sendall(telemetry(seq, energy))
+            print(f"  -> Telemetrie #{seq}")
+            time.sleep(a.interval)
+
+
+if __name__ == "__main__":
+    main()

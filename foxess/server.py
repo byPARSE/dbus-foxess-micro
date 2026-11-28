@@ -1,0 +1,200 @@
+"""TLS server emulating the FoxESS cloud endpoint on TCP/14431.
+
+Runs its own asyncio event loop in a background thread. Every inverter opens
+its own connection, announces its serial number and then pushes telemetry
+about every 90 seconds. Results are handed to the caller through callbacks,
+which are invoked from the server thread (the caller must marshal them to its
+own main loop, e.g. with ``GLib.idle_add``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import socket
+import ssl
+import subprocess
+import threading
+from dataclasses import dataclass, field
+from typing import Callable
+
+from . import protocol, telemetry
+
+log = logging.getLogger("foxess.server")
+
+READ_TIMEOUT = 600          # close sessions silent for 10 minutes
+HANDSHAKE_TIMEOUT = 30
+MAX_SESSIONS = 64
+TLS_CIPHERS = "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
+
+
+@dataclass
+class Callbacks:
+    on_register: Callable[[str, str], None] = lambda serial, peer: None
+    on_info: Callable[[str, dict], None] = lambda serial, info: None
+    on_telemetry: Callable[[str, telemetry.Telemetry], None] = lambda serial, tel: None
+    on_disconnect: Callable[[str], None] = lambda serial: None
+
+
+@dataclass
+class _Session:
+    peer: str
+    serial: str | None = None
+    model: str = ""
+    bootstrap: protocol.Bootstrap = field(default_factory=protocol.Bootstrap)
+    buffer: bytearray = field(default_factory=bytearray)
+
+
+def ensure_certificate(certfile: str, keyfile: str) -> None:
+    """Create a self-signed certificate (the inverter does not verify it)."""
+    if os.path.exists(certfile) and os.path.exists(keyfile):
+        return
+    for path in (certfile, keyfile):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    log.info("Erzeuge selbstsigniertes Zertifikat %s", certfile)
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-days", "36500", "-keyout", keyfile, "-out", certfile,
+            "-subj", "/CN=monitor",
+            "-addext", "subjectAltName=DNS:*.foxesscloud.com,DNS:foxesscloud.com,DNS:*.maitian-yun.com",
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    os.chmod(keyfile, 0o600)
+
+
+def make_ssl_context(certfile: str, keyfile: str) -> ssl.SSLContext:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    ctx.set_ciphers(TLS_CIPHERS)
+    ctx.options |= ssl.OP_CIPHER_SERVER_PREFERENCE
+    ctx.load_cert_chain(certfile, keyfile)
+    return ctx
+
+
+def _enable_keepalive(writer: asyncio.StreamWriter) -> None:
+    sock = writer.get_extra_info("socket")
+    if sock is None:
+        return
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for name, value in (("TCP_KEEPIDLE", 30), ("TCP_KEEPINTVL", 10), ("TCP_KEEPCNT", 3)):
+            opt = getattr(socket, name, None)
+            if opt is not None:
+                sock.setsockopt(socket.IPPROTO_TCP, opt, value)
+    except OSError:
+        pass
+
+
+class FoxServer(threading.Thread):
+    def __init__(self, host: str, port: int, ssl_context: ssl.SSLContext, callbacks: Callbacks) -> None:
+        super().__init__(name="foxess-server", daemon=True)
+        self.host = host
+        self.port = port
+        self.ssl_context = ssl_context
+        self.cb = callbacks
+        self._sessions = 0
+        self.ready = threading.Event()
+        self.error: BaseException | None = None
+
+    # ------------------------------------------------------------------ #
+    def run(self) -> None:
+        try:
+            asyncio.run(self._main())
+        except BaseException as exc:  # noqa: BLE001 - report to main thread
+            self.error = exc
+            log.exception("Server-Thread beendet")
+            self.ready.set()
+
+    async def _main(self) -> None:
+        server = await asyncio.start_server(
+            self._handle,
+            self.host,
+            self.port,
+            ssl=self.ssl_context,
+            ssl_handshake_timeout=HANDSHAKE_TIMEOUT,
+            reuse_address=True,
+        )
+        log.info("Lausche auf %s:%d (TLS)", self.host, self.port)
+        self.ready.set()
+        async with server:
+            await server.serve_forever()
+
+    # ------------------------------------------------------------------ #
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        peername = writer.get_extra_info("peername")
+        peer = f"{peername[0]}:{peername[1]}" if peername else "?"
+        if self._sessions >= MAX_SESSIONS:
+            log.warning("Zu viele Verbindungen, lehne %s ab", peer)
+            writer.close()
+            return
+        self._sessions += 1
+        session = _Session(peer=peer)
+        _enable_keepalive(writer)
+        log.debug("Verbindung von %s", peer)
+        try:
+            while True:
+                try:
+                    data = await asyncio.wait_for(reader.read(4096), READ_TIMEOUT)
+                except asyncio.TimeoutError:
+                    log.info("%s (%s): seit %d s keine Daten, trenne", session.serial or "?", peer, READ_TIMEOUT)
+                    break
+                if not data:
+                    break
+                session.buffer.extend(data)
+                if len(session.buffer) > 2 * protocol.MAX_FRAME:
+                    del session.buffer[: -protocol.MAX_FRAME]
+                for frame in protocol.extract_frames(session.buffer):
+                    await self._handle_frame(session, frame, writer)
+        except (ConnectionError, ssl.SSLError, OSError) as exc:
+            log.debug("%s: Verbindung beendet: %s", peer, exc)
+        except Exception:  # noqa: BLE001 - never let one inverter kill the server
+            log.exception("%s: unerwarteter Fehler", peer)
+        finally:
+            self._sessions -= 1
+            try:
+                writer.close()
+                await asyncio.wait_for(writer.wait_closed(), 5)
+            except Exception:  # noqa: BLE001
+                pass
+            if session.serial:
+                log.info("%s getrennt (%s)", session.serial, peer)
+                self.cb.on_disconnect(session.serial)
+
+    async def _handle_frame(self, session: _Session, frame: protocol.Frame, writer: asyncio.StreamWriter) -> None:
+        if not frame.valid_crc:
+            log.debug("%s: Frame mit falscher Pruefsumme verworfen", session.peer)
+            return
+
+        if protocol.is_registration(frame):
+            serial = protocol.registration_serial(frame)
+            if serial:
+                session.serial = serial
+                log.info("%s angemeldet (%s)", serial, session.peer)
+                self.cb.on_register(serial, session.peer)
+
+        reply = session.bootstrap.response_for(frame)
+        if reply:
+            writer.write(reply)
+            await writer.drain()
+
+        if session.serial is None:
+            return
+
+        if protocol.is_product_info(frame):
+            info = protocol.product_info(frame)
+            if info.get("model"):
+                session.model = info["model"]
+            self.cb.on_info(session.serial, info)
+        elif protocol.is_telemetry(frame):
+            try:
+                tel = telemetry.decode(frame.payload, session.model)
+            except ValueError as exc:
+                log.warning("%s: Telemetrie nicht lesbar: %s", session.serial, exc)
+                return
+            self.cb.on_telemetry(session.serial, tel)

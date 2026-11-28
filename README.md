@@ -1,0 +1,167 @@
+# dbus-foxess-micro
+
+**FoxESS M1/Q1 Mikrowechselrichter als PV-Wechselrichter im Victron-System, ganz ohne Cloud.**
+
+*FoxESS M1/Q1 micro inverters as `pvinverter` devices on Victron Venus OS (Cerbo GX / Ekrano GX), fully local, no FoxESS cloud.*
+
+> ⚠️ **Beta.** Das Protokoll stammt aus Reverse Engineering (siehe [Credits](#credits)).
+> Getestet mit simulierten Wechselrichtern und dem Victron-dbus. Rückmeldungen mit echter
+> Hardware sind willkommen.
+
+---
+
+## Funktionsweise
+
+Fox-Mikrowechselrichter lassen sich nicht abfragen. Sie bauen selbst eine TLS-Verbindung
+zur Fox-Cloud auf (TCP-Port **14431**) und schicken **etwa alle 90 Sekunden** ihre Messwerte.
+Dieses Projekt gibt sich auf dem Cerbo als diese Cloud aus:
+
+```
+ Fox-WR ))) WLAN "fox-pv" ))) Mini-Router (OpenWrt) ── Hausnetz ── Cerbo GX
+                               └ leitet TCP 14431 auf den Cerbo um,     └ dbus-foxess-micro
+                                 sperrt alles andere                      → com.victronenergy.pvinverter.*
+```
+
+1. **Router** (Ordner [`router/`](router/)): Ein günstiger OpenWrt-Router, z. B. GL.iNet Mango
+   (ca. 25 €), spannt ein eigenes WLAN für die Wechselrichter auf. Er leitet deren
+   Cloud-Verbindung auf den Cerbo um und sperrt jeden anderen Internetverkehr. Er funktioniert
+   auch mit einer einfachen FritzBox, per Kabel oder per WLAN-Uplink.
+2. **Cerbo-Dienst** (dieses Repository): nimmt die Verbindungen an, beantwortet den Handshake,
+   dekodiert die Messwerte und legt **pro Wechselrichter ein eigenes dbus-Gerät** an. Die
+   Zuordnung läuft über die Seriennummer, die jeder Wechselrichter beim Verbindungsaufbau sendet.
+
+## Unterstützte Geräte
+
+| Modell | Eingänge | Status |
+|---|---|---|
+| M1-600/800/1000/1200-E | 2 | M1-800-E im Referenzprojekt getestet |
+| Q1-1600/2000/2400/2500-E | 4 | Q1-2000-E im Referenzprojekt getestet |
+
+Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
+
+## Welche Werte im Victron-System ankommen
+
+| dbus-Pfad | Inhalt |
+|---|---|
+| `/Ac/Power`, `/Ac/Lx/Power` | AC-Leistung (W) |
+| `/Ac/Lx/Voltage`, `/Ac/Lx/Current` | Netzspannung, Strom |
+| `/Ac/Frequency` | Netzfrequenz |
+| `/Ac/Energy/Forward` | Gesamtertrag (kWh) |
+| `/Ac/MaxPower` | aus dem Modellnamen (Q1-2400-E → 2400 W) oder `maxpower` |
+| `/StatusCode` | 7 = läuft, 8 = Standby |
+| `/Connected` | 0, wenn länger als `stale_timeout` keine Daten kamen |
+| `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **pro Eingang** Spannung, Strom und Leistung *(nicht Victron-Standard, aber per dbus, MQTT und Node-RED lesbar)* |
+| `/Temperature` | Gerätetemperatur *(nicht Victron-Standard)* |
+
+## Installation
+
+### 1. Router einrichten
+
+Siehe [`router/ANLEITUNG.md`](router/ANLEITUNG.md). Der Cerbo braucht eine **feste IP** im
+Hausnetz.
+
+### 2. Dienst auf dem Cerbo installieren
+
+SSH-Zugang aktivieren (Victron-Doku „Root Access“): *Einstellungen → Allgemein →
+Zugriffsebene „Superuser“*, Root-Passwort setzen, SSH im LAN einschalten. Dann:
+
+```sh
+ssh root@<cerbo-ip>
+
+cd /tmp
+wget -O fox.tgz https://github.com/byPARSE/dbus-foxess-micro/archive/refs/heads/main.tar.gz
+tar xzf fox.tgz
+mkdir -p /data/dbus-foxess-micro
+cp -r /tmp/dbus-foxess-micro-main/. /data/dbus-foxess-micro/
+sh /data/dbus-foxess-micro/install.sh
+```
+
+Updates laufen genauso. Die `config.ini` bleibt dabei erhalten. Der Dienst liegt unter `/data`
+und übersteht dadurch Firmware-Updates, gestartet wird er über `/data/rc.local`.
+
+### 3. Konfigurieren
+
+```sh
+nano /data/dbus-foxess-micro/config.ini
+/data/dbus-foxess-micro/restart.sh
+```
+
+```ini
+[GLOBAL]
+listen_port=14431
+stale_timeout=300
+loglevel=INFO
+
+[INVERTER0]
+name=Garagendach
+sn=66QXXXXXXXXXXX
+deviceinstance=38
+phase=L1
+acposition=acoutput
+
+[INVERTER1]
+name=Carport
+sn=66QYYYYYYYYYYY
+deviceinstance=39
+phase=3P
+acposition=acinput
+```
+
+| Schlüssel | Werte |
+|---|---|
+| `name` | Anzeigename |
+| `sn` | Seriennummer des Wechselrichters |
+| `deviceinstance` | eindeutige Victron-Geräteinstanz |
+| `phase` | `L1`, `L2`, `L3` oder `3P` (Leistung gleichmäßig auf drei Phasen verteilt) |
+| `acposition` | `acinput` (AC-Eingang) oder `acoutput` (AC-Ausgang des Multi/Quattro); `acinput2` ist ebenfalls möglich |
+| `maxpower` | optional, in W |
+
+**Seriennummer unbekannt?** Einfach verbinden lassen. Unbekannte Wechselrichter erscheinen im
+Log mit fertigem Konfigurationsschnipsel:
+
+```sh
+tail -F /var/log/dbus-foxess-micro/current | tai64nlocal
+# WARNING foxess: Unbekannter Wechselrichter verbunden: sn=66Q...
+```
+
+### Deinstallieren
+
+```sh
+sh /data/dbus-foxess-micro/uninstall.sh
+```
+
+## Grenzen
+
+- **Aktualisierung etwa alle 90 s.** So oft senden die Wechselrichter. Für schnelle Regelungen,
+  etwa Nulleinspeisung, eignet sich das nicht.
+- **Nur lesend.** Eine Leistungsbegrenzung ist auf den Geräten möglich, hier aber (noch) nicht
+  umgesetzt.
+- **Fehlercodes:** Beim Q1 ist das Fehlerformat noch unbekannt, daher gibt es keine
+  Fehlercodes, nur den Betriebszustand.
+- **Tagesertrag:** Den rechnet das Victron-System bzw. VRM aus dem Gesamtzähler.
+- Ohne Fox-Cloud gibt es auch **keine Firmware-Updates** von Fox.
+
+## Entwicklung und Test ohne Hardware
+
+```sh
+python3 -m unittest discover -s tests
+
+# Dienst ohne dbus, Werte nur ins Log:
+python3 dbus-foxess-micro.py --config config.sample.ini --dry-run
+# zweites Terminal - simulierter Q1:
+python3 tools/fake_inverter.py --serial SERIENNUMMER --interval 5
+```
+
+Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
+`FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
+
+## Credits
+
+Das Protokollwissen (Frame-Format, Handshake, Telemetrie-Offsets) stammt aus
+[040medien/foxess_local_gateway](https://github.com/040medien/foxess_local_gateway) (GPL-3.0).
+Vielen Dank für das Reverse Engineering!
+
+## Lizenz
+
+[GPL-3.0](LICENSE). Dieses Projekt ist nicht mit FoxESS oder Victron Energy verbunden.
+Nutzung auf eigene Verantwortung.
