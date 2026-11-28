@@ -164,6 +164,9 @@ python3 -m unittest discover -s tests
 python3 dbus-foxess-micro.py --config config.sample.ini --dry-run
 # zweites Terminal - simulierter Q1:
 python3 tools/fake_inverter.py --serial SERIENNUMMER --interval 5
+
+# gegen einen echten Cerbo/Ekrano (schonend: 20 W, Zähler ab 0 kWh):
+python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20 --interval 10
 ```
 
 Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und

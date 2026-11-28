@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Simulate a FoxESS micro inverter talking to dbus-foxess-micro (for testing).
 
-    python3 tools/fake_inverter.py --host 127.0.0.1 --serial 66QTEST0001 --interval 5
+    python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20 --interval 10
+
+Defaults: 20 W, energy counter starting at 0 kWh (keeps VRM statistics clean).
 """
 
 from __future__ import annotations
@@ -32,7 +34,8 @@ def product_info(model: str, fw: str) -> bytes:
     return protocol.make_frame(protocol.START_7E, protocol.DEVICE_PRODUCT_INFO, 0, payload, protocol.END_7E)
 
 
-def telemetry(seq: int, energy_kwh: float) -> bytes:
+def telemetry(seq: int, energy_kwh: float, ac_power: float | None = None) -> bytes:
+    """ac_power: target AC power in W (None = realistic random ~600 W)."""
     p = bytearray(238)
 
     def put(off: int, val: int, signed: bool = False) -> None:
@@ -40,7 +43,11 @@ def telemetry(seq: int, energy_kwh: float) -> bytes:
 
     strings = []
     for _ in range(4):
-        v, i = 31 + random.random() * 4, 3 + random.random() * 2
+        v = 31 + random.random() * 4
+        if ac_power is None:
+            i = 3 + random.random() * 2
+        else:  # split the DC power (AC / 96 % efficiency) over 4 inputs, +-10 %
+            i = ac_power / 0.96 / 4 * (0.9 + random.random() * 0.2) / v
         strings.append((v, i, round(v * i)))
     pv = sum(s[2] for s in strings)
     ac = round(pv * 0.96)
@@ -75,6 +82,8 @@ def main() -> None:
     ap.add_argument("--model", default="Q1-2400-E")
     ap.add_argument("--interval", type=float, default=5)
     ap.add_argument("--count", type=int, default=0, help="0 = endlos")
+    ap.add_argument("--power", type=float, default=20, help="AC-Leistung in W (Standard 20 W)")
+    ap.add_argument("--energy", type=float, default=0.0, help="Startwert Gesamtzaehler in kWh (Standard 0)")
     a = ap.parse_args()
 
     ctx = ssl.create_default_context()
@@ -99,12 +108,12 @@ def main() -> None:
         s.sendall(short_frame(14))
         expect_reply("ACK 3")
         s.sendall(product_info(a.model, "1.22"))
-        energy, seq, n = 1234.5, 0, 0
+        energy, seq, n = a.energy, 0, 0
         while a.count == 0 or n < a.count:
             seq, n = seq + 1, n + 1
-            energy += 0.01
-            s.sendall(telemetry(seq, energy))
-            print(f"  -> Telemetrie #{seq}")
+            s.sendall(telemetry(seq, energy, a.power))
+            print(f"  -> Telemetrie #{seq}: ca. {a.power:.0f} W, Zaehler {energy:.4f} kWh")
+            energy += a.power * a.interval / 3_600_000  # W * s -> kWh
             time.sleep(a.interval)
 
 
