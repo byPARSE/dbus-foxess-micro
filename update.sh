@@ -6,9 +6,14 @@
 #    ./update.sh --develop  Entwicklungsstand (Branch "develop") - nur zum Testen!
 #    ./update.sh v0.2.0     eine bestimmte freigegebene Version (z. B. Downgrade)
 #    ./update.sh -f         auch dann neu einspielen, wenn die Version gleich ist
+#    ./update.sh --start    nach dem Update starten, auch wenn er vorher aus war
 #
 #  config.ini und cert/ bleiben unangetastet. Vor dem Update wird gesichert;
-#  startet die neue Version nicht sauber, wird automatisch zurueckgerollt.
+#  funktioniert die neue Version nicht, wird automatisch zurueckgerollt.
+#
+#  Der Zustand des Dienstes bleibt erhalten: lief er, laeuft er danach wieder;
+#  war er gestoppt (svc -d oder ./stop.sh), bleibt er aus - die neue Version
+#  wird dann nur per Selbsttest geprueft, ohne zu starten.
 # =============================================================================
 
 REPO="byPARSE/dbus-foxess-micro"
@@ -32,6 +37,7 @@ say()  { echo ">> $*"; }
 fail() { echo "FEHLER: $*" >&2; rm -rf "$TMP"; exit 1; }
 
 FORCE=0
+START=0
 TAG=""
 for arg in "$@"; do
 	case "$arg" in
@@ -39,13 +45,27 @@ for arg in "$@"; do
 		-d|--develop) BRANCH="develop" ;;
 		-s|--stable)  BRANCH="stable" ;;
 		v[0-9]*)    TAG="$arg" ;;
-		-h|--help)  sed -n '3,12p' "$0"; exit 0 ;;
+		--start)      START=1 ;;
+		-h|--help)  sed -n '3,17p' "$0"; exit 0 ;;
 		*)          fail "unbekannter Parameter: $arg" ;;
 	esac
 done
 
 [ -d "$DIR" ] || fail "$DIR nicht gefunden - erst installieren (siehe README)."
 OLD=$(cat "$DIR/version.txt" 2>/dev/null || echo "unbekannt")
+
+# ----- Zustand des Dienstes: running | stopped | notinstalled ---------------
+service_state() {
+	[ -n "$FOX_STATE" ] && { echo "$FOX_STATE"; return; }          # Testhook
+	[ -e "/service/$NAME" ] || { echo notinstalled; return; }
+	[ -f "$DIR/service/down" ] && { echo stopped; return; }
+	case "$(svstat "/service/$NAME" 2>/dev/null)" in
+		*": up"*) echo running ;;
+		*)        echo stopped ;;
+	esac
+}
+STATE=$(service_state)
+[ "$START" = "1" ] && [ "$STATE" != "running" ] && say "Dienst ist aus ($STATE) - wird wegen --start nach dem Update gestartet."
 
 # ----- Zielversion bestimmen --------------------------------------------------
 if [ -n "$TAG" ]; then
@@ -88,6 +108,27 @@ cp -r "$SRC/." "$DIR/" || {
 	rm -rf "$DIR"; mv "$BAK" "$DIR"
 	fail "Kopieren fehlgeschlagen - alte Version wiederhergestellt."
 }
+# ----- Dienst war aus: nur einspielen und per Selbsttest pruefen -------------
+if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
+	chmod 755 "$DIR"/*.sh "$DIR/$NAME.py" "$DIR/service/run" "$DIR/service/log/run" 2>/dev/null
+	[ "$STATE" = "stopped" ] && sh "$DIR/$INSTALL" --no-start >/dev/null 2>&1
+	if CHECK=$(python3 "$DIR/$NAME.py" --check 2>&1); then
+		say "$CHECK"
+		say "Update erfolgreich (v$OLD -> v$NEW). Dienst bleibt AUS ($STATE)."
+		[ "$STATE" = "stopped" ] && say "Starten mit: $DIR/start.sh"
+		rm -rf "$TMP"
+		exit 0
+	fi
+	echo "FEHLER: Selbsttest von v$NEW fehlgeschlagen:" >&2
+	echo "$CHECK" >&2
+	say "Rolle zurueck auf v$OLD"
+	rm -rf "$DIR" && mv "$BAK" "$DIR"
+	rm -rf "$TMP"
+	say "v$OLD wiederhergestellt. Dienst bleibt AUS."
+	exit 1
+fi
+
+[ "$START" = "1" ] && rm -f "$DIR/service/down"
 sh "$DIR/$INSTALL" >/dev/null 2>&1
 
 # ----- Funktionstest ---------------------------------------------------------

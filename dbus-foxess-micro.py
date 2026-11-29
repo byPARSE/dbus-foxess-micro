@@ -92,10 +92,32 @@ class Manager:
         return True
 
 
+def self_check(cfg: cfgmod.Config, cfg_path: str) -> int:
+    """Validate an installation without starting the service (used by update.sh)."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    try:
+        from foxess import protocol, telemetry, victron  # noqa: F401 - import check
+        import ssl  # noqa: F401
+
+        def path(p: str) -> str:
+            return p if os.path.isabs(p) else os.path.join(HERE, p)
+
+        certfile, keyfile = path(cfg.certfile), path(cfg.keyfile)
+        server.ensure_certificate(certfile, keyfile)
+        server.make_ssl_context(certfile, keyfile)
+    except Exception as exc:  # noqa: BLE001
+        log.error("Selbsttest fehlgeschlagen: %s", exc)
+        return 1
+    print(f"OK dbus-foxess-micro v{__version__}: {len(cfg.inverters)} Wechselrichter, Konfiguration {cfg_path}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--config", default=os.path.join(HERE, "config.ini"))
     ap.add_argument("--dry-run", action="store_true", help="ohne dbus, Werte nur ins Log schreiben")
+    ap.add_argument("--check", action="store_true",
+                    help="nur pruefen (Konfiguration, Module, Zertifikat) und beenden - startet nichts")
     args = ap.parse_args()
 
     try:
@@ -103,8 +125,12 @@ def main() -> int:
     except cfgmod.ConfigError as exc:
         logging.basicConfig(level=logging.INFO)
         log.error("Konfiguration: %s", exc)
-        time.sleep(60)  # avoid a tight restart loop under daemontools
+        if not args.check:
+            time.sleep(60)  # avoid a tight restart loop under daemontools
         return 1
+
+    if args.check:
+        return self_check(cfg, args.config)
 
     logging.basicConfig(level=cfg.loglevel, format="%(levelname)s %(name)s: %(message)s")
     log.info("===== Start dbus-foxess-micro v%s =====", __version__)
