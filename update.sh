@@ -83,7 +83,7 @@ else
 	[ -n "$NEW" ] || fail "$(m "Cannot fetch latest version (internet? GitHub?)." "Neueste Version nicht abrufbar (Internet? GitHub?).")"
 fi
 
-if [ -n "$TAG" ]; then SRCLABEL="release $TAG"; else SRCLABEL="branch $BRANCH"; fi
+if [ -n "$TAG" ]; then SRCLABEL="Release $TAG"; else SRCLABEL="$(m branch Branch) $BRANCH"; fi
 say "$(m Installed Installiert): v$OLD   $(m Target Ziel): v$NEW ($SRCLABEL)"
 [ -z "$TAG" ] && [ "$BRANCH" = "develop" ] && say "$(m "WARNING: develop is untested development code." "ACHTUNG: develop ist ungetesteter Entwicklungsstand.")"
 
