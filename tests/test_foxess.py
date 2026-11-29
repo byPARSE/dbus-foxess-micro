@@ -8,7 +8,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from foxess import config, protocol, telemetry  # noqa: E402
+from foxess import config, i18n, protocol, telemetry  # noqa: E402
 import fake_inverter  # noqa: E402
 
 
@@ -128,7 +128,40 @@ class ConfigTest(unittest.TestCase):
 
     def test_sample_config_parses(self):
         c = config.load(os.path.join(ROOT, "config.sample.ini"))
-        self.assertEqual(c.inverters[0].name, "Garagendach")
+        self.assertEqual(c.inverters[0].name, "Garage roof")
+
+
+class I18nTest(unittest.TestCase):
+    def test_placeholders_match(self):
+        import string
+        fields = lambda txt: {f for _, f, _, _ in string.Formatter().parse(txt) if f}
+        for key, (en, de) in i18n.MESSAGES.items():
+            self.assertEqual(fields(en), fields(de), key)
+
+    def test_language_switch(self):
+        try:
+            i18n.set_language("de")
+            self.assertEqual(i18n.t("main.stopped"), "beendet")
+            i18n.set_language("en")
+            self.assertEqual(i18n.t("main.stopped"), "stopped")
+        finally:
+            i18n.set_language("en")
+
+    def test_banner_identical(self):
+        # update.sh looks for this line - it must not depend on the language
+        en, de = i18n.MESSAGES["main.start"]
+        self.assertEqual(en, de)
+
+    def test_config_language(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as fh:
+            fh.write("[GLOBAL]\nlanguage=de\n[INVERTER0]\nsn=A\n")
+        try:
+            with self.assertRaises(config.ConfigError) as cm:
+                config.load(fh.name)
+            self.assertIn("fehlt", str(cm.exception))
+        finally:
+            os.unlink(fh.name)
+            i18n.set_language("en")
 
 
 if __name__ == "__main__":

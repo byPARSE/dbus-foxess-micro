@@ -1,19 +1,19 @@
 #!/bin/sh
 # =============================================================================
-#  update.sh - dbus-foxess-micro auf die neueste stabile Version bringen
+#  update.sh - update dbus-foxess-micro / dbus-foxess-micro aktualisieren
 #
-#    ./update.sh            neueste stabile Version (Branch "stable", Standard)
-#    ./update.sh --develop  Entwicklungsstand (Branch "develop") - nur zum Testen!
-#    ./update.sh v0.2.0     eine bestimmte freigegebene Version (z. B. Downgrade)
-#    ./update.sh -f         auch dann neu einspielen, wenn die Version gleich ist
-#    ./update.sh --start    nach dem Update starten, auch wenn er vorher aus war
+#    ./update.sh            latest stable version (branch "stable", default)
+#    ./update.sh --develop  development state (branch "develop") - testing only!
+#    ./update.sh v0.2.0     a specific release (e.g. downgrade)
+#    ./update.sh -f         reinstall even if the version is the same
+#    ./update.sh --start    start the service afterwards even if it was stopped
 #
-#  config.ini und cert/ bleiben unangetastet. Vor dem Update wird gesichert;
-#  funktioniert die neue Version nicht, wird automatisch zurueckgerollt.
+#  config.ini and cert/ are never touched. A backup is made first; if the new
+#  version does not work, the old one is restored automatically.
 #
-#  Der Zustand des Dienstes bleibt erhalten: lief er, laeuft er danach wieder;
-#  war er gestoppt (svc -d oder ./stop.sh), bleibt er aus - die neue Version
-#  wird dann nur per Selbsttest geprueft, ohne zu starten.
+#  The service state is kept: running -> restarted and verified; stopped
+#  (svc -d or ./stop.sh) -> stays stopped, the new version is only verified
+#  with a self-test (--check).
 # =============================================================================
 
 REPO="byPARSE/dbus-foxess-micro"
@@ -24,17 +24,23 @@ NAME=dbus-foxess-micro
 TMP=/tmp/fox-update
 LOG=${FOX_LOG:-/var/log/$NAME/current}
 INSTALL=${FOX_INSTALL:-install.sh}   # Testhook
-HEALTH_TIMEOUT=90   # Sekunden; der Dienst wartet beim Start 20 s auf andere Treiber
+HEALTH_TIMEOUT=90   # seconds; the service waits 20 s for other drivers on start
+# Language for messages: [GLOBAL] language=en|de in config.ini (default en)
+FOX_CFG="${FOX_DIR:-/data/dbus-foxess-micro}/config.ini"
+FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/\1/p' "$FOX_CFG" 2>/dev/null | head -1)
+[ -n "$FOXESS_LANG" ] && FOX_L="$FOXESS_LANG"
+[ "$FOX_L" = "de" ] || FOX_L=en
+m() { if [ "$FOX_L" = "de" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
 # Das Skript ersetzt sich gleich selbst: von einer Kopie in /tmp weiterlaufen.
 if [ "$FOX_UPDATE_COPY" != "1" ]; then
 	cp "$0" /tmp/fox-update.sh && FOX_UPDATE_COPY=1 exec sh /tmp/fox-update.sh "$@"
-	echo "FEHLER: konnte update.sh nicht nach /tmp kopieren" >&2
+	echo "ERROR: could not copy update.sh to /tmp" >&2
 	exit 1
 fi
 
 say()  { echo ">> $*"; }
-fail() { echo "FEHLER: $*" >&2; rm -rf "$TMP"; exit 1; }
+fail() { echo "$(m ERROR FEHLER): $*" >&2; rm -rf "$TMP"; exit 1; }
 
 FORCE=0
 START=0
@@ -46,13 +52,13 @@ for arg in "$@"; do
 		-s|--stable)  BRANCH="stable" ;;
 		v[0-9]*)    TAG="$arg" ;;
 		--start)      START=1 ;;
-		-h|--help)  sed -n '3,17p' "$0"; exit 0 ;;
-		*)          fail "unbekannter Parameter: $arg" ;;
+		-h|--help)  sed -n '3,16p' "$0"; exit 0 ;;
+		*)          fail "$(m "unknown parameter" "unbekannter Parameter"): $arg" ;;
 	esac
 done
 
-[ -d "$DIR" ] || fail "$DIR nicht gefunden - erst installieren (siehe README)."
-OLD=$(cat "$DIR/version.txt" 2>/dev/null || echo "unbekannt")
+[ -d "$DIR" ] || fail "$(m "$DIR not found - install first (see README)." "$DIR nicht gefunden - erst installieren (siehe README).")"
+OLD=$(cat "$DIR/version.txt" 2>/dev/null || echo "?")
 
 # ----- Zustand des Dienstes: running | stopped | notinstalled ---------------
 service_state() {
@@ -65,7 +71,7 @@ service_state() {
 	esac
 }
 STATE=$(service_state)
-[ "$START" = "1" ] && [ "$STATE" != "running" ] && say "Dienst ist aus ($STATE) - wird wegen --start nach dem Update gestartet."
+[ "$START" = "1" ] && [ "$STATE" != "running" ] && say "$(m "Service is off ($STATE) - will be started after the update (--start)." "Dienst ist aus ($STATE) - wird wegen --start nach dem Update gestartet.")"
 
 # ----- Zielversion bestimmen --------------------------------------------------
 if [ -n "$TAG" ]; then
@@ -74,39 +80,39 @@ if [ -n "$TAG" ]; then
 else
 	URL="https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz"
 	NEW=$(wget -qO- "https://raw.githubusercontent.com/$REPO/$BRANCH/version.txt" 2>/dev/null | tr -d ' \r\n')
-	[ -n "$NEW" ] || fail "Neueste Version nicht abrufbar (Internet? GitHub?)."
+	[ -n "$NEW" ] || fail "$(m "Cannot fetch latest version (internet? GitHub?)." "Neueste Version nicht abrufbar (Internet? GitHub?).")"
 fi
 
-if [ -n "$TAG" ]; then SRCLABEL="Release $TAG"; else SRCLABEL="Branch $BRANCH"; fi
-say "Installiert: v$OLD   Ziel: v$NEW ($SRCLABEL)"
-[ -z "$TAG" ] && [ "$BRANCH" = "develop" ] && say "ACHTUNG: develop ist ungetesteter Entwicklungsstand."
+if [ -n "$TAG" ]; then SRCLABEL="release $TAG"; else SRCLABEL="branch $BRANCH"; fi
+say "$(m Installed Installiert): v$OLD   $(m Target Ziel): v$NEW ($SRCLABEL)"
+[ -z "$TAG" ] && [ "$BRANCH" = "develop" ] && say "$(m "WARNING: develop is untested development code." "ACHTUNG: develop ist ungetesteter Entwicklungsstand.")"
 
 if [ "$OLD" = "$NEW" ] && [ "$FORCE" != "1" ]; then
-	say "Bereits aktuell. (Mit -f trotzdem neu einspielen.)"
+	say "$(m "Already up to date. (Use -f to reinstall anyway.)" "Bereits aktuell. (Mit -f trotzdem neu einspielen.)")"
 	exit 0
 fi
 
 # ----- Herunterladen und pruefen ---------------------------------------------
-rm -rf "$TMP" && mkdir -p "$TMP" || fail "kann $TMP nicht anlegen"
-say "Lade $URL"
-wget -qO "$TMP/fox.tgz" "$URL" || fail "Download fehlgeschlagen."
-tar xzf "$TMP/fox.tgz" -C "$TMP" || fail "Archiv defekt."
+rm -rf "$TMP" && mkdir -p "$TMP" || fail "$(m "cannot create" "kann nicht anlegen:") $TMP"
+say "$(m Downloading Lade) $URL"
+wget -qO "$TMP/fox.tgz" "$URL" || fail "$(m "Download failed." "Download fehlgeschlagen.")"
+tar xzf "$TMP/fox.tgz" -C "$TMP" || fail "$(m "Archive is broken." "Archiv defekt.")"
 SRC=$(ls -d "$TMP"/dbus-foxess-micro-* 2>/dev/null | head -1)
-[ -f "$SRC/dbus-foxess-micro.py" ] && [ -f "$SRC/version.txt" ] || fail "Archiv enthaelt den Dienst nicht."
+[ -f "$SRC/dbus-foxess-micro.py" ] && [ -f "$SRC/version.txt" ] || fail "$(m "Archive does not contain the service." "Archiv enthaelt den Dienst nicht.")"
 GOT=$(tr -d ' \r\n' < "$SRC/version.txt")
-[ "$GOT" = "$NEW" ] || say "Hinweis: Archiv enthaelt v$GOT"
+[ "$GOT" = "$NEW" ] || say "$(m "Note: archive contains" "Hinweis: Archiv enthaelt") v$GOT"
 NEW="$GOT"
 
 # ----- Sichern und einspielen ------------------------------------------------
-say "Sichere aktuelle Version nach $BAK"
+say "$(m "Backing up current version to" "Sichere aktuelle Version nach") $BAK"
 rm -rf "$BAK"
-cp -a "$DIR" "$BAK" || fail "Sicherung fehlgeschlagen - nichts geaendert."
+cp -a "$DIR" "$BAK" || fail "$(m "Backup failed - nothing changed." "Sicherung fehlgeschlagen - nichts geaendert.")"
 
-say "Spiele v$NEW ein (config.ini und cert/ bleiben erhalten)"
+say "$(m "Installing v$NEW (config.ini and cert/ are kept)" "Spiele v$NEW ein (config.ini und cert/ bleiben erhalten)")"
 rm -f "$SRC/config.ini"; rm -rf "$SRC/cert"           # niemals ueberschreiben
 cp -r "$SRC/." "$DIR/" || {
 	rm -rf "$DIR"; mv "$BAK" "$DIR"
-	fail "Kopieren fehlgeschlagen - alte Version wiederhergestellt."
+	fail "$(m "Copy failed - old version restored." "Kopieren fehlgeschlagen - alte Version wiederhergestellt.")"
 }
 # ----- Dienst war aus: nur einspielen und per Selbsttest pruefen -------------
 if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
@@ -114,17 +120,17 @@ if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
 	[ "$STATE" = "stopped" ] && sh "$DIR/$INSTALL" --no-start >/dev/null 2>&1
 	if CHECK=$(python3 "$DIR/$NAME.py" --check 2>&1); then
 		say "$CHECK"
-		say "Update erfolgreich (v$OLD -> v$NEW). Dienst bleibt AUS ($STATE)."
-		[ "$STATE" = "stopped" ] && say "Starten mit: $DIR/start.sh"
+		say "$(m "Update successful (v$OLD -> v$NEW). Service stays OFF ($STATE)." "Update erfolgreich (v$OLD -> v$NEW). Dienst bleibt AUS ($STATE).")"
+		[ "$STATE" = "stopped" ] && say "$(m "Start with" "Starten mit"): $DIR/start.sh"
 		rm -rf "$TMP"
 		exit 0
 	fi
-	echo "FEHLER: Selbsttest von v$NEW fehlgeschlagen:" >&2
+	echo "$(m "ERROR: self-test of v$NEW failed:" "FEHLER: Selbsttest von v$NEW fehlgeschlagen:")" >&2
 	echo "$CHECK" >&2
-	say "Rolle zurueck auf v$OLD"
+	say "$(m "Rolling back to" "Rolle zurueck auf") v$OLD"
 	rm -rf "$DIR" && mv "$BAK" "$DIR"
 	rm -rf "$TMP"
-	say "v$OLD wiederhergestellt. Dienst bleibt AUS."
+	say "$(m "v$OLD restored. Service stays OFF." "v$OLD wiederhergestellt. Dienst bleibt AUS.")"
 	exit 1
 fi
 
@@ -135,15 +141,15 @@ sh "$DIR/$INSTALL" >/dev/null 2>&1
 healthy() {
 	# Logzeilen ab dem letzten Start der neuen Version
 	awk -v b="Start $NAME v$NEW " 'index($0,b){buf=""; seen=1} seen{buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG" 2>/dev/null \
-		| grep -q "Lausche auf"
+		| grep -qE "Listening on|Lausche auf"
 }
 
-say "Warte auf den Start von v$NEW (bis ${HEALTH_TIMEOUT} s) ..."
+say "$(m "Waiting for v$NEW to start (up to ${HEALTH_TIMEOUT} s) ..." "Warte auf den Start von v$NEW (bis ${HEALTH_TIMEOUT} s) ...")"
 i=0
 while [ $i -lt $HEALTH_TIMEOUT ]; do
 	if healthy; then
-		say "v$NEW laeuft. Update erfolgreich (v$OLD -> v$NEW)."
-		say "Sicherung der alten Version: $BAK"
+		say "$(m "v$NEW is running. Update successful (v$OLD -> v$NEW)." "v$NEW laeuft. Update erfolgreich (v$OLD -> v$NEW).")"
+		say "$(m "Backup of the old version" "Sicherung der alten Version"): $BAK"
 		rm -rf "$TMP"
 		exit 0
 	fi
@@ -151,11 +157,11 @@ while [ $i -lt $HEALTH_TIMEOUT ]; do
 done
 
 # ----- Rollback --------------------------------------------------------------
-echo "FEHLER: v$NEW startet nicht sauber. Letzte Logzeilen:" >&2
+echo "$(m "ERROR: v$NEW does not start cleanly. Last log lines:" "FEHLER: v$NEW startet nicht sauber. Letzte Logzeilen:")" >&2
 tail -n 15 "$LOG" 2>/dev/null | (tai64nlocal 2>/dev/null || cat) >&2
-say "Rolle zurueck auf v$OLD"
+say "$(m "Rolling back to" "Rolle zurueck auf") v$OLD"
 rm -rf "$DIR" && mv "$BAK" "$DIR"
 sh "$DIR/$INSTALL" >/dev/null 2>&1
 rm -rf "$TMP"
-say "v$OLD wiederhergestellt."
+say "$(m "v$OLD restored." "v$OLD wiederhergestellt.")"
 exit 1

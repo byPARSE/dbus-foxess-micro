@@ -1,69 +1,68 @@
 # dbus-foxess-micro
 
-**FoxESS M1/Q1 Mikrowechselrichter als PV-Wechselrichter im Victron-System, ganz ohne Cloud.**
+🇬🇧 **English** · 🇩🇪 [Deutsch](README.de.md)
 
-*FoxESS M1/Q1 micro inverters as `pvinverter` devices on Victron Venus OS (Cerbo GX / Ekrano GX), fully local, no FoxESS cloud.*
+**FoxESS M1/Q1 micro inverters as PV inverters in the Victron system, fully local, no cloud.**
 
-> ⚠️ **Beta.** Das Protokoll stammt aus Reverse Engineering (siehe [Credits](#credits)).
-> Getestet mit simulierten Wechselrichtern und dem Victron-dbus. Rückmeldungen mit echter
-> Hardware sind willkommen.
+> ⚠️ **Beta.** The protocol comes from reverse engineering (see [Credits](#credits)).
+> Tested with simulated inverters, the Victron dbus and a live Ekrano GX. Feedback with real
+> FoxESS hardware is welcome.
 
 ---
 
-## Funktionsweise
+## How it works
 
-Fox-Mikrowechselrichter lassen sich nicht abfragen. Sie bauen selbst eine TLS-Verbindung
-zur Fox-Cloud auf (TCP-Port **14431**) und schicken **etwa alle 90 Sekunden** ihre Messwerte.
-Dieses Projekt gibt sich auf dem Cerbo als diese Cloud aus:
+FoxESS micro inverters cannot be polled. They open a TLS connection to the FoxESS cloud
+themselves (TCP port **14431**) and push their measurements **about every 90 seconds**.
+This project impersonates that cloud on the Cerbo:
 
 ```
- Fox-WR ))) WLAN "fox-pv" ))) Mini-Router (OpenWrt) ── Hausnetz ── Cerbo GX
-                               └ leitet TCP 14431 auf den Cerbo um,     └ dbus-foxess-micro
-                                 sperrt alles andere                      → com.victronenergy.pvinverter.*
+ Fox inverter ))) Wi-Fi "fox-pv" ))) mini router (OpenWrt) ── home network ── Cerbo GX
+                                     └ redirects TCP 14431 to the Cerbo,      └ dbus-foxess-micro
+                                       blocks everything else                   → com.victronenergy.pvinverter.*
 ```
 
-1. **Router** (Ordner [`router/`](router/)): Ein günstiger OpenWrt-Router, z. B. GL.iNet Mango
-   (ca. 25 €), spannt ein eigenes WLAN für die Wechselrichter auf. Er leitet deren
-   Cloud-Verbindung auf den Cerbo um und sperrt jeden anderen Internetverkehr. Er funktioniert
-   auch mit einer einfachen FritzBox, per Kabel oder per WLAN-Uplink.
-2. **Cerbo-Dienst** (dieses Repository): nimmt die Verbindungen an, beantwortet den Handshake,
-   dekodiert die Messwerte und legt **pro Wechselrichter ein eigenes dbus-Gerät** an. Die
-   Zuordnung läuft über die Seriennummer, die jeder Wechselrichter beim Verbindungsaufbau sendet.
+1. **Router** (folder [`router/`](router/), guide: [`router/README.md`](router/README.md)): a cheap
+   OpenWrt router such as the GL.iNet Mango (about €25) provides a separate Wi-Fi for the
+   inverters. It redirects their cloud connection to the Cerbo and blocks all other internet
+   traffic. It also works with a simple consumer router, via cable or Wi-Fi uplink.
+2. **Cerbo service** (this repository): accepts the connections, answers the handshake, decodes
+   the measurements and creates **one dbus device per inverter**. Inverters are matched by the
+   serial number each one sends when it connects.
 
-## Unterstützte Geräte
+## Supported devices
 
-| Modell | Eingänge | Status |
+| Model | Inputs | Status |
 |---|---|---|
-| M1-600/800/1000/1200-E | 2 | M1-800-E im Referenzprojekt getestet |
-| Q1-1600/2000/2400/2500-E | 4 | Q1-2000-E im Referenzprojekt getestet |
+| M1-600/800/1000/1200-E | 2 | M1-800-E tested in the reference project |
+| Q1-1600/2000/2400/2500-E | 4 | Q1-2000-E tested in the reference project |
 
-Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
+Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 
-## Welche Werte im Victron-System ankommen
+## Values in the Victron system
 
-| dbus-Pfad | Inhalt |
+| dbus path | Content |
 |---|---|
-| `/Ac/Power`, `/Ac/Lx/Power` | AC-Leistung (W) |
-| `/Ac/Lx/Voltage`, `/Ac/Lx/Current` | Netzspannung, Strom |
-| `/Ac/Frequency` | Netzfrequenz |
-| `/Ac/Energy/Forward` | Gesamtertrag (kWh) |
-| `/Ac/MaxPower` | aus dem Modellnamen (Q1-2400-E → 2400 W) oder `maxpower` |
-| `/StatusCode` | 7 = läuft, 8 = Standby |
-| `/Connected` | 0, wenn länger als `stale_timeout` keine Daten kamen |
-| `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **pro Eingang** Spannung, Strom und Leistung *(nicht Victron-Standard, aber per dbus, MQTT und Node-RED lesbar)* |
-| `/Temperature` | Gerätetemperatur *(nicht Victron-Standard)* |
+| `/Ac/Power`, `/Ac/Lx/Power` | AC power (W) |
+| `/Ac/Lx/Voltage`, `/Ac/Lx/Current` | grid voltage, current |
+| `/Ac/Frequency` | grid frequency |
+| `/Ac/Energy/Forward` | lifetime yield (kWh) |
+| `/Ac/MaxPower` | from the model name (Q1-2400-E → 2400 W) or `maxpower` |
+| `/StatusCode` | 7 = running, 8 = standby |
+| `/Connected` | 0 when no data arrived for longer than `stale_timeout` |
+| `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **per input** voltage, current and power *(not Victron standard, but readable via dbus, MQTT and Node-RED)* |
+| `/Temperature` | device temperature *(not Victron standard)* |
 
 ## Installation
 
-### 1. Router einrichten
+### 1. Set up the router
 
-Siehe [`router/ANLEITUNG.md`](router/ANLEITUNG.md). Der Cerbo braucht eine **feste IP** im
-Hausnetz.
+See [`router/README.md`](router/README.md). The Cerbo needs a **fixed IP** in the home network.
 
-### 2. Dienst auf dem Cerbo installieren
+### 2. Install the service on the Cerbo
 
-SSH-Zugang aktivieren (Victron-Doku „Root Access“): *Einstellungen → Allgemein →
-Zugriffsebene „Superuser“*, Root-Passwort setzen, SSH im LAN einschalten. Dann:
+Enable SSH (Victron docs "Root Access"): *Settings → General → Access level "Superuser"*,
+set a root password, enable SSH on LAN. Then:
 
 ```sh
 ssh root@<cerbo-ip>
@@ -76,62 +75,61 @@ cp -r /tmp/dbus-foxess-micro-stable/. /data/dbus-foxess-micro/
 sh /data/dbus-foxess-micro/install.sh
 ```
 
-**Version prüfen:**
+**Check the version:**
 
 ```sh
-cat /data/dbus-foxess-micro/version.txt                                                 # installiert
-wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/stable/version.txt   # neueste
+cat /data/dbus-foxess-micro/version.txt                                                 # installed
+wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/stable/version.txt   # latest
 ```
 
-`install.sh` zeigt beide Versionen am Ende an. Jeder Start des Dienstes schreibt eine Zeile
-`===== Start dbus-foxess-micro vX.Y.Z =====` ins Log. So sieht man, welcher Log-Abschnitt von
-welcher Version stammt.
+`install.sh` shows both versions at the end. Every start writes a line
+`===== Start dbus-foxess-micro vX.Y.Z =====` to the log, so you can tell which part of the log
+belongs to which version.
 
-Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestartet wird er über
-`/data/rc.local`.
+The service lives in `/data`, so it survives firmware updates. It is started via `/data/rc.local`.
 
 ### Updates
 
 ```sh
-/data/dbus-foxess-micro/update.sh             # neueste stabile Version (Standard)
-/data/dbus-foxess-micro/update.sh --develop   # Entwicklungsstand, nur zum Testen
-/data/dbus-foxess-micro/update.sh v0.2.0      # bestimmte Version, z. B. Downgrade
-/data/dbus-foxess-micro/update.sh -f          # gleiche Version erneut einspielen
-/data/dbus-foxess-micro/update.sh --start     # danach starten, auch wenn er aus war
+/data/dbus-foxess-micro/update.sh             # latest stable version (default)
+/data/dbus-foxess-micro/update.sh --develop   # development state, for testing only
+/data/dbus-foxess-micro/update.sh v0.2.0      # a specific version, e.g. downgrade
+/data/dbus-foxess-micro/update.sh -f          # reinstall the same version
+/data/dbus-foxess-micro/update.sh --start     # start afterwards even if it was stopped
 ```
 
-So läuft ein Update ab:
+What an update does:
 
-1. Installierte und verfügbare Version vergleichen. Ist schon alles aktuell, passiert nichts.
-2. Das aktuelle Verzeichnis nach `/data/dbus-foxess-micro.bak` sichern.
-3. Die neue Version einspielen. `config.ini` und `cert/` bleiben unangetastet.
-4. **Lief der Dienst**, wird er neu gestartet. Das Skript wartet bis zu 90 s, bis die neue
-   Version sauber läuft. **War er gestoppt**, bleibt er aus. Die neue Version wird dann nur per
-   Selbsttest geprüft (Konfiguration, Module, Zertifikat), ohne sie zu starten.
-   Schlägt das fehl, wird **automatisch die alte Version zurückgespielt**.
+1. Compare installed and available version. If already up to date, nothing happens.
+2. Back up the current directory to `/data/dbus-foxess-micro.bak`.
+3. Install the new version. `config.ini` and `cert/` are never touched.
+4. **If the service was running**, it is restarted and the script waits up to 90 s until the
+   new version runs cleanly. **If it was stopped**, it stays off and the new version is only
+   verified with a self-test (configuration, modules, certificate) without starting it.
+   If that fails, **the old version is restored automatically**.
 
-### Dienst starten und stoppen
+### Starting and stopping the service
 
 ```sh
-/data/dbus-foxess-micro/stop.sh      # stoppen; bleibt aus, auch nach Neustart und Updates
-/data/dbus-foxess-micro/start.sh     # wieder starten
-/data/dbus-foxess-micro/restart.sh   # neu starten, z. B. nach Änderung der config.ini
-python3 /data/dbus-foxess-micro/dbus-foxess-micro.py --check   # Konfiguration prüfen
+/data/dbus-foxess-micro/stop.sh      # stop; stays off, also after reboot and updates
+/data/dbus-foxess-micro/start.sh     # start again
+/data/dbus-foxess-micro/restart.sh   # restart, e.g. after editing config.ini
+python3 /data/dbus-foxess-micro/dbus-foxess-micro.py --check   # check the configuration
 ```
 
-`svc -d /service/dbus-foxess-micro` stoppt den Dienst nur bis zum nächsten Neustart des
-Cerbo. Auch so bleibt er bei einem Update aus.
+`svc -d /service/dbus-foxess-micro` only stops the service until the next reboot of the Cerbo.
+It also stays off during an update.
 
 ### Branches
 
-| Branch | Inhalt |
+| Branch | Content |
 |---|---|
-| `stable` | freigegebene Versionen (Standard für Installation und `update.sh`) |
-| `develop` | aktuelle Entwicklung, kann ungetestet sein |
+| `stable` | released versions (default for installation and `update.sh`) |
+| `develop` | current development, may be untested |
 
-Freigegebene Versionen gibt es zusätzlich als [Releases](https://github.com/byPARSE/dbus-foxess-micro/releases).
+Released versions are also available as [Releases](https://github.com/byPARSE/dbus-foxess-micro/releases).
 
-### 3. Konfigurieren
+### 3. Configure
 
 ```sh
 nano /data/dbus-foxess-micro/config.ini
@@ -140,12 +138,13 @@ nano /data/dbus-foxess-micro/config.ini
 
 ```ini
 [GLOBAL]
+language=en
 listen_port=14431
 stale_timeout=300
 loglevel=INFO
 
 [INVERTER0]
-name=Garagendach
+name=Garage roof
 sn=66QXXXXXXXXXXX
 deviceinstance=38
 phase=L1
@@ -159,78 +158,78 @@ phase=3P
 acposition=acinput
 ```
 
-| Schlüssel | Werte |
+| Key | Values |
 |---|---|
-| `name` | Anzeigename |
-| `sn` | Seriennummer des Wechselrichters |
-| `deviceinstance` | eindeutige Victron-Geräteinstanz |
-| `phase` | `L1`, `L2`, `L3` oder `3P` (Leistung gleichmäßig auf drei Phasen verteilt) |
-| `acposition` | `acinput` (AC-Eingang) oder `acoutput` (AC-Ausgang des Multi/Quattro); `acinput2` ist ebenfalls möglich |
+| `language` *(GLOBAL)* | `en` (default) or `de`: language of all log and script messages |
+| `name` | display name |
+| `sn` | serial number of the inverter |
+| `deviceinstance` | unique Victron device instance |
+| `phase` | `L1`, `L2`, `L3` or `3P` (power split evenly over three phases) |
+| `acposition` | `acinput` (AC input) or `acoutput` (AC output of the Multi/Quattro); `acinput2` is also possible |
 | `maxpower` | optional, in W |
 
-**Doppelte Geräteinstanzen werden verhindert.** Beim Start wartet der Dienst 20 Sekunden,
-damit andere Treiber fertig hochfahren können. Dann prüft er alle Victron-Geräte auf dem
-dbus. Ist eine `deviceinstance` aus der `config.ini` schon vergeben, wird **dieser eine**
-Wechselrichter nicht angemeldet, die übrigen laufen normal weiter. Im Log steht dann, welches
-Gerät die Nummer schon belegt:
+**Duplicate device instances are prevented.** On start the service waits 20 seconds so other
+drivers can come up. Then it checks all Victron devices on the dbus. If a `deviceinstance` from
+`config.ini` is already taken, **that one** inverter is not registered, the others keep running.
+The log names the device that already uses the number:
 
 ```
-ERROR foxess: [INVERTER0] deviceinstance 38 ist bereits vergeben an com.victronenergy.pvinverter.fronius_... -
-Wechselrichter wird NICHT angemeldet. Bitte in config.ini eine freie deviceinstance waehlen.
+ERROR foxess: [INVERTER0] deviceinstance 38 is already used by com.victronenergy.pvinverter.fronius_... -
+inverter will NOT be registered. Please choose a free deviceinstance in config.ini.
 ```
 
-Alle 5 Minuten prüft der Dienst erneut. Taucht später ein anderes Gerät mit derselben Nummer
-auf, erscheint eine Warnung im Log.
+The check is repeated every 5 minutes. If another device with the same number shows up later,
+a warning appears in the log.
 
-**Seriennummer unbekannt?** Einfach verbinden lassen. Unbekannte Wechselrichter erscheinen im
-Log mit fertigem Konfigurationsschnipsel:
+**Serial number unknown?** Just let the inverter connect. Unknown inverters show up in the log
+with a ready-to-paste configuration snippet:
 
 ```sh
 tail -F /var/log/dbus-foxess-micro/current | tai64nlocal
-# WARNING foxess: Unbekannter Wechselrichter verbunden: sn=66Q...
+# WARNING foxess: Unknown inverter connected: sn=66Q...
 ```
 
-### Deinstallieren
+### Uninstall
 
 ```sh
 sh /data/dbus-foxess-micro/uninstall.sh
 ```
 
-## Grenzen
+## Limitations
 
-- **Aktualisierung etwa alle 90 s.** So oft senden die Wechselrichter. Für schnelle Regelungen,
-  etwa Nulleinspeisung, eignet sich das nicht.
-- **Nur lesend.** Eine Leistungsbegrenzung ist auf den Geräten möglich, hier aber (noch) nicht
-  umgesetzt.
-- **Fehlercodes:** Beim Q1 ist das Fehlerformat noch unbekannt, daher gibt es keine
-  Fehlercodes, nur den Betriebszustand.
-- **Tagesertrag:** Den rechnet das Victron-System bzw. VRM aus dem Gesamtzähler.
-- Ohne Fox-Cloud gibt es auch **keine Firmware-Updates** von Fox.
+- **Updates about every 90 s.** That is how often the inverters send. Not suitable for fast
+  control loops such as zero feed-in.
+- **Read-only.** The devices support a power limit, but it is not implemented here (yet).
+- **Fault codes:** the Q1 fault format is still unknown, so there are no fault codes, only the
+  operating state.
+- **Daily yield:** calculated by the Victron system / VRM from the lifetime counter.
+- Without the FoxESS cloud there are **no firmware updates** from FoxESS.
 
-## Entwicklung und Test ohne Hardware
+## Development and testing without hardware
 
 ```sh
 python3 -m unittest discover -s tests
 
-# Dienst ohne dbus, Werte nur ins Log:
+# service without dbus, values only in the log:
 python3 dbus-foxess-micro.py --config config.sample.ini --dry-run
-# zweites Terminal - simulierter Q1:
-python3 tools/fake_inverter.py --serial SERIENNUMMER --interval 5
+# second terminal - simulated Q1:
+python3 tools/fake_inverter.py --serial SERIALNUMBER --interval 5
 
-# gegen einen echten Cerbo/Ekrano (schonend: 20 W, Zähler ab 0 kWh):
+# against a real Cerbo/Ekrano (gentle: 20 W, counter starts at 0 kWh):
 python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20 --interval 10
 ```
 
-Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
-`FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
+To test with dbus locally: clone velib_python into `ext/velib_python` and start
+`FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...`.
+`FOXESS_LANG=de` overrides the language for a single run.
 
 ## Credits
 
-Das Protokollwissen (Frame-Format, Handshake, Telemetrie-Offsets) stammt aus
+The protocol knowledge (frame format, handshake, telemetry offsets) comes from
 [040medien/foxess_local_gateway](https://github.com/040medien/foxess_local_gateway) (GPL-3.0).
-Vielen Dank für das Reverse Engineering!
+Many thanks for the reverse engineering!
 
-## Lizenz
+## License
 
-[GPL-3.0](LICENSE). Dieses Projekt ist nicht mit FoxESS oder Victron Energy verbunden.
-Nutzung auf eigene Verantwortung.
+[GPL-3.0](LICENSE). This project is not affiliated with FoxESS or Victron Energy. Use at your
+own risk.

@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from foxess import __version__, config as cfgmod, server  # noqa: E402
+from foxess.i18n import t  # noqa: E402
 
 log = logging.getLogger("foxess")
 
@@ -34,11 +35,8 @@ class Manager:
         conflicts = conflicts or {}
         self.blocked = {inv.sn: inv for inv in cfg.inverters if inv.deviceinstance in conflicts}
         for inv in self.blocked.values():
-            log.error(
-                "[%s] deviceinstance %d ist bereits vergeben an %s - Wechselrichter wird NICHT angemeldet. "
-                "Bitte in config.ini eine freie deviceinstance waehlen.",
-                inv.section, inv.deviceinstance, ", ".join(conflicts[inv.deviceinstance]),
-            )
+            log.error(t("main.instance_taken", section=inv.section, instance=inv.deviceinstance,
+                        owner=", ".join(conflicts[inv.deviceinstance])))
         self.services = {inv.sn: service_factory(inv) for inv in cfg.inverters if inv.sn not in self.blocked}
         self.last_seen: dict[str, float] = {}
         self.offline: set[str] = set(self.services)
@@ -51,11 +49,7 @@ class Manager:
             return False  # already reported at startup
         if serial not in self.unknown_reported:
             self.unknown_reported.add(serial)
-            log.warning(
-                "Unbekannter Wechselrichter verbunden: sn=%s - zum Einbinden in config.ini eintragen:\n"
-                "  [INVERTERx]\n  name=...\n  sn=%s\n  deviceinstance=...\n  phase=L1\n  acposition=acinput",
-                serial, serial,
-            )
+            log.warning(t("main.unknown", serial=serial))
         return False
 
     # callbacks (already marshalled to the main thread)
@@ -74,7 +68,7 @@ class Manager:
             self.last_seen[serial] = time.monotonic()
             if serial in self.offline:
                 self.offline.discard(serial)
-                log.info("%s liefert Daten", self.services[serial].cfg.name)
+                log.info(t("main.data", name=self.services[serial].cfg.name))
         return False
 
     def on_disconnect(self, serial: str) -> bool:
@@ -87,7 +81,7 @@ class Manager:
                 continue
             if now - self.last_seen.get(serial, 0) > self.cfg.stale_timeout:
                 self.offline.add(serial)
-                log.info("%s: seit %d s keine Daten -> offline", svc.cfg.name, self.cfg.stale_timeout)
+                log.info(t("main.stale", name=svc.cfg.name, seconds=self.cfg.stale_timeout))
                 svc.set_offline()
         return True
 
@@ -106,25 +100,25 @@ def self_check(cfg: cfgmod.Config, cfg_path: str) -> int:
         server.ensure_certificate(certfile, keyfile)
         server.make_ssl_context(certfile, keyfile)
     except Exception as exc:  # noqa: BLE001
-        log.error("Selbsttest fehlgeschlagen: %s", exc)
+        log.error(t("main.check_failed", error=exc))
         return 1
-    print(f"OK dbus-foxess-micro v{__version__}: {len(cfg.inverters)} Wechselrichter, Konfiguration {cfg_path}")
+    print(t("main.check_ok", version=__version__, count=len(cfg.inverters), path=cfg_path))
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--config", default=os.path.join(HERE, "config.ini"))
-    ap.add_argument("--dry-run", action="store_true", help="ohne dbus, Werte nur ins Log schreiben")
+    ap.add_argument("--dry-run", action="store_true", help=t("main.help_dry_run"))
     ap.add_argument("--check", action="store_true",
-                    help="nur pruefen (Konfiguration, Module, Zertifikat) und beenden - startet nichts")
+                    help=t("main.help_check"))
     args = ap.parse_args()
 
     try:
         cfg = cfgmod.load(args.config)
     except cfgmod.ConfigError as exc:
         logging.basicConfig(level=logging.INFO)
-        log.error("Konfiguration: %s", exc)
+        log.error(t("cfg.error", error=exc))
         if not args.check:
             time.sleep(60)  # avoid a tight restart loop under daemontools
         return 1
@@ -133,8 +127,8 @@ def main() -> int:
         return self_check(cfg, args.config)
 
     logging.basicConfig(level=cfg.loglevel, format="%(levelname)s %(name)s: %(message)s")
-    log.info("===== Start dbus-foxess-micro v%s =====", __version__)
-    log.info("%d Wechselrichter konfiguriert", len(cfg.inverters))
+    log.info(t("main.start", version=__version__))
+    log.info(t("main.configured", count=len(cfg.inverters)))
 
     def path(p: str) -> str:
         return p if os.path.isabs(p) else os.path.join(HERE, p)
@@ -160,7 +154,7 @@ def main() -> int:
 
     manager = Manager(cfg, Service, conflicts)
     if not manager.services:
-        log.error("Kein Wechselrichter angemeldet (alle deviceinstances belegt) - pruefe config.ini")
+        log.error(t("main.none_registered"))
 
     def later(fn):
         return lambda *a: GLib.idle_add(fn, *a)
@@ -175,7 +169,7 @@ def main() -> int:
     srv.start()
     srv.ready.wait(10)
     if srv.error or not srv.is_alive():
-        log.error("TLS-Server konnte nicht starten: %s", srv.error)
+        log.error(t("main.tls_failed", error=srv.error))
         time.sleep(30)
         return 1
 
@@ -183,7 +177,7 @@ def main() -> int:
 
     def watchdog() -> bool:
         if not srv.is_alive():
-            log.error("TLS-Server-Thread ist abgestuerzt - beende, daemontools startet neu")
+            log.error(t("main.tls_died"))
             loop.quit()
             return False
         return manager.check_stale()
@@ -196,12 +190,10 @@ def main() -> int:
         def recheck_conflicts() -> bool:
             try:
                 for inst, names in instance_conflicts(list(ours)).items():
-                    log.warning(
-                        "[%s] deviceinstance %d wird inzwischen AUCH von %s benutzt - bitte eine der "
-                        "beiden Instanzen aendern!", ours[inst].section, inst, ", ".join(names),
-                    )
+                    log.warning(t("main.instance_conflict_later", section=ours[inst].section, instance=inst,
+                                    owner=", ".join(names)))
             except Exception:  # noqa: BLE001 - diagnostics must never stop the service
-                log.debug("Instanz-Nachpruefung fehlgeschlagen", exc_info=True)
+                log.debug(t("main.recheck_failed"), exc_info=True)
             return True
 
         GLib.timeout_add_seconds(CONFLICT_RECHECK, recheck_conflicts)
@@ -214,7 +206,7 @@ def main() -> int:
         signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: (loop.quit(), False)[1])
 
     loop.run()
-    log.info("beendet")
+    log.info(t("main.stopped"))
     return 0
 
 

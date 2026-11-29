@@ -1,5 +1,7 @@
 # Fox-PV-Gateway: Einrichtung GL.iNet Mango (GL-MT300N-V2)
 
+🇬🇧 [English](README.md) · 🇩🇪 **Deutsch**
+
 Der Mango spannt ein eigenes WLAN **fox-pv** für die Fox-Wechselrichter auf und leitet
 deren Cloud-Verbindung (TCP-Port 14431) auf den Victron Cerbo um. Alles andere, was die
 Wechselrichter ins Internet schicken wollen, wird gesperrt.
@@ -46,6 +48,7 @@ Wechselrichter ins Internet schicken wollen, wird gesperrt.
 | `FOXPV_SSID` | Name des Wechselrichter-WLANs, Standard `fox-pv`. |
 | `FOXPV_KEY` | Passwort für fox-pv, 8–63 Zeichen. **Notieren**, der Wechselrichter braucht es in Schritt 5. |
 | `ROUTER_PW` | Admin-Passwort für den Mango, mindestens 8 Zeichen. |
+| `LANGUAGE` | Sprache der Skriptausgaben: `en` oder `de`. |
 
 Das Skript bricht mit einer Fehlermeldung ab, solange ein Pflichtwert fehlt. Dabei wird
 nichts verstellt.

@@ -1,25 +1,27 @@
 #!/bin/sh
 # =============================================================================
-#  foxpv-setup.sh  -  Fox-Mikrowechselrichter-Gateway fuer OpenWrt (GL.iNet Mango)
+#  foxpv-setup.sh  -  FoxESS micro inverter gateway for OpenWrt (GL.iNet Mango)
+#                     Fox-Mikrowechselrichter-Gateway fuer OpenWrt
 #
-#  Macht aus einem frisch geflashten OpenWrt-Router ein Gateway, das
-#   - ein eigenes 2,4-GHz-WLAN fuer die Fox-Wechselrichter aufspannt,
-#   - deren Cloud-Verbindung (TCP 14431) auf den Victron Cerbo umleitet,
-#   - jeden anderen Internetverkehr der Wechselrichter sperrt,
-#   - sich per Kabel (bevorzugt) oder WLAN mit dem Hausnetz verbindet,
-#   - sich bei dauerhaftem Verbindungsverlust selbst neu startet.
+#  Turns a freshly flashed OpenWrt router into a gateway that
+#   - provides its own 2.4 GHz Wi-Fi for the Fox inverters,
+#   - redirects their cloud connection (TCP 14431) to the Victron Cerbo,
+#   - blocks all other internet traffic of the inverters,
+#   - connects to the home network by cable (preferred) or Wi-Fi,
+#   - reboots itself after a lasting loss of connection.
 #
-#  Aufruf auf dem Router:  sh /tmp/foxpv-setup.sh
-#  Das Skript kann gefahrlos mehrfach ausgefuehrt werden.
+#  Run on the router / Aufruf auf dem Router:  sh /tmp/foxpv-setup.sh
+#  Safe to run several times / kann gefahrlos mehrfach ausgefuehrt werden.
 # =============================================================================
 
-# ===== Pro Anlage anpassen ===================================================
-CERBO_IP="192.168.178.XXX"   # IP des Cerbo im Hausnetz (feste IP in der FritzBox!)
-HOME_SSID=""                 # Hausseitiges WLAN. LEER lassen bei Kabelanschluss!
-HOME_KEY=""                  # Passwort hausseitiges WLAN
-FOXPV_SSID="fox-pv"          # WLAN fuer die Wechselrichter
-FOXPV_KEY=""                 # Passwort fox-pv (8-63 Zeichen)
-ROUTER_PW=""                 # Admin-Passwort fuer den Router (root)
+# ===== Adjust per site / Pro Anlage anpassen ================================
+CERBO_IP="192.168.178.XXX"   # Cerbo IP in the home network (fixed!) / IP des Cerbo (fest!)
+HOME_SSID=""                 # home Wi-Fi - EMPTY when using a cable / LEER bei Kabel!
+HOME_KEY=""                  # home Wi-Fi password / Passwort hausseitiges WLAN
+FOXPV_SSID="fox-pv"          # Wi-Fi for the inverters / WLAN fuer die Wechselrichter
+FOXPV_KEY=""                 # fox-pv password, 8-63 chars / Passwort, 8-63 Zeichen
+ROUTER_PW=""                 # router admin (root) password / Admin-Passwort
+LANGUAGE="en"                # en = English, de = Deutsch
 # =============================================================================
 
 # ----- Feste Einstellungen (normalerweise nicht aendern) ---------------------
@@ -29,24 +31,25 @@ FOX_PORT="14431"             # Port der Fox-Cloud-Verbindung
 ADMIN_FROM_HOME="1"          # 1 = SSH/Weboberflaeche auch aus dem Hausnetz erreichbar
 
 # ----- Pruefungen ------------------------------------------------------------
-fail() { echo "FEHLER: $*" >&2; exit 1; }
+m() { if [ "$LANGUAGE" = "de" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+fail() { echo "$(m ERROR FEHLER): $*" >&2; exit 1; }
 
 valid_ip() {
 	echo "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
 	for o in $(echo "$1" | tr '.' ' '); do [ "$o" -le 255 ] || return 1; done
 }
 
-[ -f /etc/openwrt_release ] || fail "Das ist kein OpenWrt-System."
-valid_ip "$CERBO_IP" || fail "CERBO_IP ist nicht ausgefuellt oder ungueltig: '$CERBO_IP'"
-[ ${#FOXPV_KEY} -ge 8 ] && [ ${#FOXPV_KEY} -le 63 ] || fail "FOXPV_KEY muss 8-63 Zeichen lang sein."
-[ -n "$FOXPV_SSID" ] || fail "FOXPV_SSID ist leer."
-[ ${#ROUTER_PW} -ge 8 ] || fail "ROUTER_PW muss mindestens 8 Zeichen lang sein."
+[ -f /etc/openwrt_release ] || fail "$(m "This is not an OpenWrt system." "Das ist kein OpenWrt-System.")"
+valid_ip "$CERBO_IP" || fail "$(m "CERBO_IP is not set or invalid" "CERBO_IP ist nicht ausgefuellt oder ungueltig"): '$CERBO_IP'"
+[ ${#FOXPV_KEY} -ge 8 ] && [ ${#FOXPV_KEY} -le 63 ] || fail "$(m "FOXPV_KEY must be 8-63 characters." "FOXPV_KEY muss 8-63 Zeichen lang sein.")"
+[ -n "$FOXPV_SSID" ] || fail "$(m "FOXPV_SSID is empty." "FOXPV_SSID ist leer.")"
+[ ${#ROUTER_PW} -ge 8 ] || fail "$(m "ROUTER_PW must be at least 8 characters." "ROUTER_PW muss mindestens 8 Zeichen lang sein.")"
 if [ -n "$HOME_SSID" ]; then
-	[ ${#HOME_KEY} -ge 8 ] || fail "HOME_KEY fehlt oder ist zu kurz (WLAN-Uplink gewaehlt)."
+	[ ${#HOME_KEY} -ge 8 ] || fail "$(m "HOME_KEY missing or too short (Wi-Fi uplink selected)." "HOME_KEY fehlt oder ist zu kurz (WLAN-Uplink gewaehlt).")"
 fi
-uci -q get wireless.radio0 >/dev/null || fail "Kein WLAN-Funkmodul radio0 gefunden."
+uci -q get wireless.radio0 >/dev/null || fail "$(m "No Wi-Fi radio radio0 found." "Kein WLAN-Funkmodul radio0 gefunden.")"
 
-echo ">> Konfiguriere Fox-PV-Gateway (Cerbo: $CERBO_IP, Uplink: ${HOME_SSID:+WLAN '$HOME_SSID' + }Kabel)"
+echo ">> $(m "Configuring Fox PV gateway" "Konfiguriere Fox-PV-Gateway") (Cerbo: $CERBO_IP, Uplink: ${HOME_SSID:+WLAN '$HOME_SSID' + }$(m cable Kabel))"
 
 # ----- System ----------------------------------------------------------------
 uci set system.@system[0].hostname='foxpv-gw'
@@ -117,7 +120,7 @@ while uci -q get firewall.@zone[$i] >/dev/null; do
 	[ "$(uci -q get firewall.@zone[$i].name)" = "wan" ] && WANZ="@zone[$i]"
 	i=$((i + 1))
 done
-[ -n "$WANZ" ] || fail "Firewall-Zone 'wan' nicht gefunden."
+[ -n "$WANZ" ] || fail "$(m "Firewall zone 'wan' not found." "Firewall-Zone 'wan' nicht gefunden.")"
 uci -q del_list firewall.$WANZ.network='wwan'
 [ -n "$HOME_SSID" ] && uci add_list firewall.$WANZ.network='wwan'
 
@@ -191,9 +194,9 @@ if ping -c 3 -W 3 "$TARGET" >/dev/null 2>&1; then
 fi
 N=$(( $(cat "$CNT" 2>/dev/null || echo 0) + 1 ))
 echo "$N" > "$CNT"
-logger -t foxpv-watchdog "Cerbo $TARGET nicht erreichbar ($N/$MAX)"
+logger -t foxpv-watchdog "Cerbo $TARGET not reachable ($N/$MAX)"
 if [ "$N" -ge "$MAX" ]; then
-	logger -t foxpv-watchdog "Neustart wegen dauerhaftem Verbindungsverlust"
+	logger -t foxpv-watchdog "rebooting after lasting loss of connection"
 	sync; reboot
 fi
 EOF
@@ -204,11 +207,11 @@ cat > /usr/bin/foxpv-set-cerbo <<'EOF'
 #!/bin/sh
 # Aufruf: foxpv-set-cerbo 192.168.178.50
 IP="$1"
-echo "$IP" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "Aufruf: foxpv-set-cerbo <IP>"; exit 1; }
+echo "$IP" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { echo "usage: foxpv-set-cerbo <IP>"; exit 1; }
 uci set firewall.fox_to_cerbo.dest_ip="$IP"
 uci commit firewall
 /etc/init.d/firewall reload
-echo "Cerbo-IP ist jetzt $IP"
+echo "Cerbo IP is now $IP"
 EOF
 chmod 755 /usr/bin/foxpv-set-cerbo
 
@@ -225,14 +228,14 @@ done
 
 # ----- Passwort & Abschluss --------------------------------------------------
 printf '%s\n%s\n' "$ROUTER_PW" "$ROUTER_PW" | passwd root >/dev/null 2>&1 \
-	|| fail "Passwort konnte nicht gesetzt werden."
+	|| fail "$(m "Could not set the password." "Passwort konnte nicht gesetzt werden.")"
 
 uci commit
 echo ""
-echo ">> Fertig. Der Router startet jetzt neu (ca. 2 Minuten)."
-echo ">> Danach erreichbar:"
-echo "     per Kabel an der LAN-Buchse:  http://$LAN_IP  bzw. ssh root@$LAN_IP"
-echo "     aus dem Hausnetz:             IP von 'foxpv-gw' in der FritzBox nachsehen"
-echo ">> WLAN fuer die Wechselrichter:   $FOXPV_SSID"
+echo ">> $(m "Done. The router reboots now (about 2 minutes)." "Fertig. Der Router startet jetzt neu (ca. 2 Minuten).")"
+echo ">> $(m "Reachable afterwards:" "Danach erreichbar:")"
+echo "     $(m "by cable at the LAN port:" "per Kabel an der LAN-Buchse:")  http://$LAN_IP  / ssh root@$LAN_IP"
+echo "     $(m "from the home network:   " "aus dem Hausnetz:            ")  $(m "look up 'foxpv-gw' in your router" "IP von 'foxpv-gw' in der FritzBox nachsehen")"
+echo ">> $(m "Wi-Fi for the inverters:" "WLAN fuer die Wechselrichter:")   $FOXPV_SSID"
 sleep 3
 reboot

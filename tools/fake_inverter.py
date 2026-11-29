@@ -81,9 +81,9 @@ def main() -> None:
     ap.add_argument("--serial", default="66QTEST0001")
     ap.add_argument("--model", default="Q1-2400-E")
     ap.add_argument("--interval", type=float, default=5)
-    ap.add_argument("--count", type=int, default=0, help="0 = endlos")
-    ap.add_argument("--power", type=float, default=20, help="AC-Leistung in W (Standard 20 W)")
-    ap.add_argument("--energy", type=float, default=0.0, help="Startwert Gesamtzaehler in kWh (Standard 0)")
+    ap.add_argument("--count", type=int, default=0, help="0 = endless")
+    ap.add_argument("--power", type=float, default=20, help="AC power in W (default 20 W)")
+    ap.add_argument("--energy", type=float, default=0.0, help="start value of the energy counter in kWh (default 0)")
     a = ap.parse_args()
 
     ctx = ssl.create_default_context()
@@ -102,7 +102,7 @@ def main() -> None:
                 buf.extend(s.recv(4096))
 
         s.sendall(registration(a.serial))
-        expect_reply("Registrierungs-ACK")
+        expect_reply("registration ACK")
         s.sendall(short_frame(17))
         expect_reply("ACK 2")
         s.sendall(short_frame(14))
@@ -112,7 +112,7 @@ def main() -> None:
         while a.count == 0 or n < a.count:
             seq, n = seq + 1, n + 1
             s.sendall(telemetry(seq, energy, a.power))
-            print(f"  -> Telemetrie #{seq}: ca. {a.power:.0f} W, Zaehler {energy:.4f} kWh")
+            print(f"  -> telemetry #{seq}: ~{a.power:.0f} W, counter {energy:.4f} kWh")
             energy += a.power * a.interval / 3_600_000  # W * s -> kWh
             time.sleep(a.interval)
 

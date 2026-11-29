@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from . import protocol, telemetry
+from .i18n import t
 
 log = logging.getLogger("foxess.server")
 
@@ -52,7 +53,7 @@ def ensure_certificate(certfile: str, keyfile: str) -> None:
         return
     for path in (certfile, keyfile):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    log.info("Erzeuge selbstsigniertes Zertifikat %s", certfile)
+    log.info(t("srv.cert", path=certfile))
     subprocess.run(
         [
             "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
@@ -108,7 +109,7 @@ class FoxServer(threading.Thread):
             asyncio.run(self._main())
         except BaseException as exc:  # noqa: BLE001 - report to main thread
             self.error = exc
-            log.exception("Server-Thread beendet")
+            log.exception(t("srv.thread_died"))
             self.ready.set()
 
     async def _main(self) -> None:
@@ -120,7 +121,7 @@ class FoxServer(threading.Thread):
             ssl_handshake_timeout=HANDSHAKE_TIMEOUT,
             reuse_address=True,
         )
-        log.info("Lausche auf %s:%d (TLS)", self.host, self.port)
+        log.info(t("srv.listening", host=self.host, port=self.port))
         self.ready.set()
         async with server:
             await server.serve_forever()
@@ -130,19 +131,19 @@ class FoxServer(threading.Thread):
         peername = writer.get_extra_info("peername")
         peer = f"{peername[0]}:{peername[1]}" if peername else "?"
         if self._sessions >= MAX_SESSIONS:
-            log.warning("Zu viele Verbindungen, lehne %s ab", peer)
+            log.warning(t("srv.too_many", peer=peer))
             writer.close()
             return
         self._sessions += 1
         session = _Session(peer=peer)
         _enable_keepalive(writer)
-        log.debug("Verbindung von %s", peer)
+        log.debug(t("srv.connect", peer=peer))
         try:
             while True:
                 try:
                     data = await asyncio.wait_for(reader.read(4096), READ_TIMEOUT)
                 except asyncio.TimeoutError:
-                    log.info("%s (%s): seit %d s keine Daten, trenne", session.serial or "?", peer, READ_TIMEOUT)
+                    log.info(t("srv.idle", serial=session.serial or "?", peer=peer, seconds=READ_TIMEOUT))
                     break
                 if not data:
                     break
@@ -152,9 +153,9 @@ class FoxServer(threading.Thread):
                 for frame in protocol.extract_frames(session.buffer):
                     await self._handle_frame(session, frame, writer)
         except (ConnectionError, ssl.SSLError, OSError) as exc:
-            log.debug("%s: Verbindung beendet: %s", peer, exc)
+            log.debug(t("srv.closed", peer=peer, error=exc))
         except Exception:  # noqa: BLE001 - never let one inverter kill the server
-            log.exception("%s: unerwarteter Fehler", peer)
+            log.exception(t("srv.unexpected", peer=peer))
         finally:
             self._sessions -= 1
             try:
@@ -163,19 +164,19 @@ class FoxServer(threading.Thread):
             except Exception:  # noqa: BLE001
                 pass
             if session.serial:
-                log.info("%s getrennt (%s)", session.serial, peer)
+                log.info(t("srv.disconnected", serial=session.serial, peer=peer))
                 self.cb.on_disconnect(session.serial)
 
     async def _handle_frame(self, session: _Session, frame: protocol.Frame, writer: asyncio.StreamWriter) -> None:
         if not frame.valid_crc:
-            log.debug("%s: Frame mit falscher Pruefsumme verworfen", session.peer)
+            log.debug(t("srv.bad_crc", peer=session.peer))
             return
 
         if protocol.is_registration(frame):
             serial = protocol.registration_serial(frame)
             if serial:
                 session.serial = serial
-                log.info("%s angemeldet (%s)", serial, session.peer)
+                log.info(t("srv.registered", serial=serial, peer=session.peer))
                 self.cb.on_register(serial, session.peer)
 
         reply = session.bootstrap.response_for(frame)
@@ -195,6 +196,6 @@ class FoxServer(threading.Thread):
             try:
                 tel = telemetry.decode(frame.payload, session.model)
             except ValueError as exc:
-                log.warning("%s: Telemetrie nicht lesbar: %s", session.serial, exc)
+                log.warning(t("srv.bad_telemetry", serial=session.serial, error=exc))
                 return
             self.cb.on_telemetry(session.serial, tel)

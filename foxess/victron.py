@@ -9,6 +9,7 @@ import sys
 
 from . import __version__
 from .config import InverterConfig
+from .i18n import t
 from .telemetry import STATE_RUNNING, Telemetry
 
 log = logging.getLogger("foxess.victron")
@@ -137,7 +138,7 @@ class PvInverterService:
 
         if late_register:
             svc.register()
-        log.info("dbus-Dienst %s (Instanz %d, %s, %s) bereit", name, cfg.deviceinstance, cfg.phase, cfg.acposition)
+        log.info(t("vic.ready", name=name, instance=cfg.deviceinstance, phase=cfg.phase, position=cfg.acposition))
 
     # ------------------------------------------------------------------ #
     def set_info(self, info: dict) -> None:
