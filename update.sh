@@ -32,7 +32,9 @@ FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/
 [ "$FOX_L" = "de" ] || FOX_L=en
 m() { if [ "$FOX_L" = "de" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 
-# Das Skript ersetzt sich gleich selbst: von einer Kopie in /tmp weiterlaufen.
+# The script replaces itself during the update: continue from a copy in /tmp
+# (removed again on exit).
+[ "$FOX_UPDATE_COPY" = "1" ] && trap 'rm -f /tmp/fox-update.sh' EXIT
 if [ "$FOX_UPDATE_COPY" != "1" ]; then
 	cp "$0" /tmp/fox-update.sh && FOX_UPDATE_COPY=1 exec sh /tmp/fox-update.sh "$@"
 	echo "ERROR: could not copy update.sh to /tmp" >&2

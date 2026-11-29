@@ -74,7 +74,12 @@ tar xzf fox.tgz
 mkdir -p /data/dbus-foxess-micro
 cp -r /tmp/dbus-foxess-micro-stable/. /data/dbus-foxess-micro/
 sh /data/dbus-foxess-micro/install.sh
+# temporaere Dateien aufraeumen
+rm -rf /tmp/fox.tgz /tmp/dbus-foxess-micro-stable
 ```
+
+`/tmp` liegt bei Venus OS im Arbeitsspeicher und wird bei jedem Neustart ohnehin geleert.
+`update.sh` räumt hinter sich selbst auf.
 
 **Version prüfen:**
 
