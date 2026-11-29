@@ -97,6 +97,7 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 /data/dbus-foxess-micro/update.sh --develop   # Entwicklungsstand, nur zum Testen
 /data/dbus-foxess-micro/update.sh v0.2.0      # bestimmte Version, z. B. Downgrade
 /data/dbus-foxess-micro/update.sh -f          # gleiche Version erneut einspielen
+/data/dbus-foxess-micro/update.sh --start     # danach starten, auch wenn er aus war
 ```
 
 So läuft ein Update ab:
@@ -104,8 +105,22 @@ So läuft ein Update ab:
 1. Installierte und verfügbare Version vergleichen. Ist schon alles aktuell, passiert nichts.
 2. Das aktuelle Verzeichnis nach `/data/dbus-foxess-micro.bak` sichern.
 3. Die neue Version einspielen. `config.ini` und `cert/` bleiben unangetastet.
-4. Den Dienst neu starten und bis zu 90 s warten, bis die neue Version sauber läuft.
-   Klappt das nicht, wird **automatisch die alte Version zurückgespielt**.
+4. **Lief der Dienst**, wird er neu gestartet. Das Skript wartet bis zu 90 s, bis die neue
+   Version sauber läuft. **War er gestoppt**, bleibt er aus. Die neue Version wird dann nur per
+   Selbsttest geprüft (Konfiguration, Module, Zertifikat), ohne sie zu starten.
+   Schlägt das fehl, wird **automatisch die alte Version zurückgespielt**.
+
+### Dienst starten und stoppen
+
+```sh
+/data/dbus-foxess-micro/stop.sh      # stoppen; bleibt aus, auch nach Neustart und Updates
+/data/dbus-foxess-micro/start.sh     # wieder starten
+/data/dbus-foxess-micro/restart.sh   # neu starten, z. B. nach Änderung der config.ini
+python3 /data/dbus-foxess-micro/dbus-foxess-micro.py --check   # Konfiguration prüfen
+```
+
+`svc -d /service/dbus-foxess-micro` stoppt den Dienst nur bis zum nächsten Neustart des
+Cerbo. Auch so bleibt er bei einem Update aus.
 
 ### Branches
 
