@@ -113,6 +113,22 @@ GOT=$(sed -n '1{s/[[:space:]]//g;p;}' "$SRC/version.txt")
 NEW="$GOT"
 
 # ----- Sichern und einspielen ------------------------------------------------
+# Restore in place: the directory itself stays, so a shell standing in it
+# (cd /data/dbus-foxess-micro) keeps working.
+restore_backup() {
+	rm -rf "$DIR"/* "$DIR"/.[!.]* 2>/dev/null
+	cp -a "$BAK/." "$DIR/" && rm -rf "$BAK"
+}
+
+# Options that are new in this version (compared to the sample of the old one)
+new_options() {
+	[ -f "$BAK/config.sample.ini" ] && [ -f "$DIR/config-diff.sh" ] || return 0
+	NEWOPT=$(sh "$DIR/config-diff.sh" --raw "$DIR/config.sample.ini" "$BAK/config.sample.ini" 2>/dev/null)
+	[ -n "$NEWOPT" ] || return 0
+	say "$(m "New options in v$NEW (default value applies; set them in config.ini if needed, see config.sample.ini):" "Neue Optionen in v$NEW (es gilt der Standardwert; bei Bedarf in config.ini setzen, siehe config.sample.ini):")"
+	echo "$NEWOPT" | sed 's/^/     /'
+}
+
 say "$(m "Backing up current version to" "Sichere aktuelle Version nach") $BAK"
 rm -rf "$BAK"
 cp -a "$DIR" "$BAK" || fail "$(m "Backup failed - nothing changed." "Sicherung fehlgeschlagen - nichts geaendert.")"
@@ -120,7 +136,7 @@ cp -a "$DIR" "$BAK" || fail "$(m "Backup failed - nothing changed." "Sicherung f
 say "$(m "Installing v$NEW (config.ini and cert/ are kept)" "Spiele v$NEW ein (config.ini und cert/ bleiben erhalten)")"
 rm -f "$SRC/config.ini"; rm -rf "$SRC/cert"           # niemals ueberschreiben
 cp -r "$SRC/." "$DIR/" || {
-	rm -rf "$DIR"; mv "$BAK" "$DIR"
+	restore_backup
 	fail "$(m "Copy failed - old version restored." "Kopieren fehlgeschlagen - alte Version wiederhergestellt.")"
 }
 # ----- Dienst war aus: nur einspielen und per Selbsttest pruefen -------------
@@ -129,6 +145,7 @@ if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
 	[ "$STATE" = "stopped" ] && sh "$DIR/$INSTALL" --no-start >/dev/null 2>&1
 	if CHECK=$(python3 "$DIR/$NAME.py" --check 2>&1); then
 		say "$CHECK"
+		new_options
 		say "$(m "Update successful (v$OLD -> v$NEW). Service stays OFF ($STATE)." "Update erfolgreich (v$OLD -> v$NEW). Dienst bleibt AUS ($STATE).")"
 		[ "$STATE" = "stopped" ] && say "$(m "Start with" "Starten mit"): $DIR/start.sh"
 		rm -rf "$TMP"
@@ -137,7 +154,7 @@ if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
 	echo "$(m "ERROR: self-test of v$NEW failed:" "FEHLER: Selbsttest von v$NEW fehlgeschlagen:")" >&2
 	echo "$CHECK" >&2
 	say "$(m "Rolling back to" "Rolle zurueck auf") v$OLD"
-	rm -rf "$DIR" && mv "$BAK" "$DIR"
+	restore_backup
 	rm -rf "$TMP"
 	say "$(m "v$OLD restored. Service stays OFF." "v$OLD wiederhergestellt. Dienst bleibt AUS.")"
 	exit 1
@@ -171,6 +188,7 @@ i=0
 while [ $i -lt $HEALTH_TIMEOUT ]; do
 	if healthy; then
 		say "$(m "v$NEW is running. Update successful (v$OLD -> v$NEW)." "v$NEW laeuft. Update erfolgreich (v$OLD -> v$NEW).")"
+		new_options
 		say "$(m "Backup of the old version" "Sicherung der alten Version"): $BAK"
 		rm -rf "$TMP"
 		exit 0
@@ -182,7 +200,7 @@ done
 echo "$(m "ERROR: v$NEW does not start cleanly. Last log lines:" "FEHLER: v$NEW startet nicht sauber. Letzte Logzeilen:")" >&2
 tail -n 15 "$LOG" 2>/dev/null | (tai64nlocal 2>/dev/null || cat) >&2
 say "$(m "Rolling back to" "Rolle zurueck auf") v$OLD"
-rm -rf "$DIR" && mv "$BAK" "$DIR"
+restore_backup
 sh "$DIR/$INSTALL" >/dev/null 2>&1
 rm -rf "$TMP"
 say "$(m "v$OLD restored." "v$OLD wiederhergestellt.")"

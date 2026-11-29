@@ -167,5 +167,43 @@ class I18nTest(unittest.TestCase):
             i18n.set_language("en")
 
 
+class ManagerNameTakenTest(unittest.TestCase):
+    """A taken dbus name must not crash the service; it is retried later."""
+
+    def test_retry_until_free(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("main", os.path.join(ROOT, "dbus-foxess-micro.py"))
+        main = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(main)
+        from foxess.victron import NameTaken
+
+        with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as fh:
+            fh.write("[INVERTER0]\nname=A\nsn=111\ndeviceinstance=40\n"
+                     "[INVERTER1]\nname=B\nsn=222\ndeviceinstance=41\n")
+        try:
+            cfg = config.load(fh.name)
+        finally:
+            os.unlink(fh.name)
+
+        taken = {"111"}
+
+        def factory(inv):
+            if inv.sn in taken:
+                raise NameTaken("com.victronenergy.pvinverter.foxess_" + inv.sn, None)
+            return object()
+
+        with self.assertLogs("foxess", "INFO") as logs:
+            m = main.Manager(cfg, factory)
+            self.assertEqual(set(m.services), {"222"})
+            self.assertEqual(set(m.pending), {"111"})
+            m.retry_pending()                      # still taken: no second error line
+            taken.clear()
+            m.retry_pending()
+        self.assertEqual(set(m.services), {"111", "222"})
+        self.assertFalse(m.pending)
+        self.assertEqual(sum("ERROR" in line for line in logs.output), 1)
+        self.assertIn("111", m.offline)
+
+
 if __name__ == "__main__":
     unittest.main()

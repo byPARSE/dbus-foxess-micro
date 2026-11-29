@@ -59,6 +59,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Please choose a free deviceinstance in config.ini.",
         "[{section}] deviceinstance {instance} ist bereits vergeben an {owner} - Wechselrichter wird NICHT "
         "angemeldet. Bitte in config.ini eine freie deviceinstance waehlen."),
+    "main.name_taken": (
+        "[{section}] dbus name {name} is already taken by {owner} - is a second instance running? "
+        "Retrying every {seconds} s.",
+        "[{section}] dbus-Name {name} ist bereits belegt von {owner} - laeuft eine zweite Instanz? "
+        "Neuer Versuch alle {seconds} s."),
+    "main.name_free": ("[{section}] dbus name is free again - inverter registered",
+                       "[{section}] dbus-Name wieder frei - Wechselrichter angemeldet"),
     "main.unknown": (
         "Unknown inverter connected: sn={serial} - add it to config.ini:\n"
         "  [INVERTERx]\n  name=...\n  sn={serial}\n  deviceinstance=...\n  phase=L1\n  acposition=acinput",

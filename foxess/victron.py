@@ -76,13 +76,66 @@ def used_device_instances(exclude_prefix: str = OWN_PREFIX) -> dict[int, list[st
             except (TypeError, ValueError):
                 continue
     finally:
-        bus.close()
+        _close(bus)
     return used
 
 
 def instance_conflicts(wanted: list[int], exclude_prefix: str = OWN_PREFIX) -> dict[int, list[str]]:
     used = used_device_instances(exclude_prefix)
     return {i: used[i] for i in wanted if i in used}
+
+
+class NameTaken(Exception):
+    """The dbus name of an inverter is already owned by another process."""
+
+    def __init__(self, name: str, pid: int | None) -> None:
+        super().__init__(name)
+        self.name = name
+        self.pid = pid
+
+    @property
+    def owner(self) -> str:
+        if self.pid is None:
+            return "?"
+        try:
+            with open(f"/proc/{self.pid}/cmdline", "rb") as f:
+                cmd = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
+        except OSError:
+            cmd = ""
+        return f"pid {self.pid}" + (f" ({cmd})" if cmd else "")
+
+
+def owner_pid(name: str) -> int | None:
+    """PID of the process owning a dbus name, or None."""
+    try:
+        bus = _new_bus()
+        try:
+            obj = bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus", introspect=False)
+            return int(obj.GetConnectionUnixProcessID(name, dbus_interface="org.freedesktop.DBus"))
+        finally:
+            _close(bus)
+    except Exception:  # noqa: BLE001 - diagnostics only
+        return None
+
+
+def _close(bus) -> None:
+    """Close a private bus connection without libdbus calling _exit(1) on disconnect."""
+    try:
+        bus.set_exit_on_disconnect(False)
+        bus.close()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _claim(fn, name: str, bus):
+    """Run a dbus name registration; NameExistsException -> NameTaken (bus closed)."""
+    try:
+        return fn()
+    except Exception as exc:
+        if type(exc).__name__ != "NameExistsException":
+            raise
+        _close(bus)
+        raise NameTaken(name, owner_pid(name)) from None
 
 
 class PvInverterService:
@@ -97,7 +150,7 @@ class PvInverterService:
             svc = VeDbusService(name, bus=bus, register=False)
             late_register = True
         except TypeError:  # older velib without the register argument
-            svc = VeDbusService(name, bus=bus)
+            svc = _claim(lambda: VeDbusService(name, bus=bus), name, bus)
             late_register = False
         self.svc = svc
 
@@ -137,7 +190,7 @@ class PvInverterService:
             svc.add_path(f"/Pv/{i}/P", None, gettextcallback=_W)
 
         if late_register:
-            svc.register()
+            _claim(svc.register, name, bus)
         log.info(t("vic.ready", name=name, instance=cfg.deviceinstance, phase=cfg.phase, position=cfg.acposition))
 
     # ------------------------------------------------------------------ #

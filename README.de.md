@@ -113,7 +113,10 @@ So läuft ein Update ab:
 4. **Lief der Dienst**, wird er neu gestartet. Das Skript wartet bis zu 120 s, bis die neue
    Version sauber läuft. **War er gestoppt**, bleibt er aus. Die neue Version wird dann nur per
    Selbsttest geprüft (Konfiguration, Module, Zertifikat), ohne sie zu starten.
-   Schlägt das fehl, wird **automatisch die alte Version zurückgespielt**.
+   Schlägt das fehl, wird **automatisch die alte Version zurückgespielt**. Das geschieht im
+   bestehenden Verzeichnis, eine Shell in `/data/dbus-foxess-micro` funktioniert also weiter.
+5. **Neue Optionen** der neuen Version werden aufgelistet. Deine `config.ini` wird nie verändert:
+   Optionen, die dort fehlen, haben einfach ihren Standardwert.
 
 ### Dienst starten und stoppen
 
@@ -197,11 +200,23 @@ tail -F /var/log/dbus-foxess-micro/current | tai64nlocal
 # WARNING foxess: Unbekannter Wechselrichter verbunden: sn=66Q...
 ```
 
+**Fehlende Optionen:** Jede Option hat einen Standardwert, eine ältere `config.ini` funktioniert
+also nach Updates weiter. `config.sample.ini` wird bei jedem Update ersetzt und beschreibt alle
+Optionen. Welche davon deine `config.ini` nicht setzt, zeigt:
+
+```sh
+/data/dbus-foxess-micro/config-diff.sh
+```
+
 ### Deinstallieren
 
 ```sh
 sh /data/dbus-foxess-micro/uninstall.sh
 ```
+
+`install.sh` und `uninstall.sh` beenden auch verwaiste Instanzen des Dienstes, die außerhalb der
+Dienstverwaltung laufen (sie würden den dbus-Namen blockieren). Ist der Name trotzdem belegt,
+meldet der Dienst im Log, welcher Prozess ihn hält, und versucht es alle 30 s erneut.
 
 ## Grenzen
 

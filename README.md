@@ -111,7 +111,10 @@ What an update does:
 4. **If the service was running**, it is restarted and the script waits up to 120 s until the
    new version runs cleanly. **If it was stopped**, it stays off and the new version is only
    verified with a self-test (configuration, modules, certificate) without starting it.
-   If that fails, **the old version is restored automatically**.
+   If that fails, **the old version is restored automatically** (in place: a shell standing in
+   `/data/dbus-foxess-micro` keeps working).
+5. **New options** of the new version are listed. Your `config.ini` is never changed: options
+   that are missing there simply use their default value.
 
 ### Starting and stopping the service
 
@@ -194,11 +197,23 @@ tail -F /var/log/dbus-foxess-micro/current | tai64nlocal
 # WARNING foxess: Unknown inverter connected: sn=66Q...
 ```
 
+**Missing options:** every option has a default value, so an older `config.ini` keeps working
+after updates. `config.sample.ini` is replaced on every update and documents all options.
+To see which ones your `config.ini` does not set:
+
+```sh
+/data/dbus-foxess-micro/config-diff.sh
+```
+
 ### Uninstall
 
 ```sh
 sh /data/dbus-foxess-micro/uninstall.sh
 ```
+
+`install.sh` and `uninstall.sh` also stop stray instances of the service that run outside the
+service supervisor (they would keep the dbus name taken). If the name is taken anyway, the
+service logs which process holds it and retries every 30 s.
 
 ## Limitations
 

@@ -19,12 +19,14 @@ sys.path.insert(0, HERE)
 
 from foxess import __version__, config as cfgmod, server  # noqa: E402
 from foxess.i18n import t  # noqa: E402
+from foxess.victron import NameTaken  # noqa: E402 - no dbus needed at import time
 
 log = logging.getLogger("foxess")
 
 STALE_CHECK_INTERVAL = 15
 STARTUP_DELAY = int(os.environ.get("FOXESS_STARTUP_DELAY", "20"))
 CONFLICT_RECHECK = 300
+NAME_RETRY = 30
 
 
 class Manager:
@@ -37,16 +39,40 @@ class Manager:
         for inv in self.blocked.values():
             log.error(t("main.instance_taken", section=inv.section, instance=inv.deviceinstance,
                         owner=", ".join(conflicts[inv.deviceinstance])))
-        self.services = {inv.sn: service_factory(inv) for inv in cfg.inverters if inv.sn not in self.blocked}
+        self.factory = service_factory
+        self.services: dict = {}
+        self.pending: dict = {}  # sn -> InverterConfig whose dbus name is still taken
         self.last_seen: dict[str, float] = {}
-        self.offline: set[str] = set(self.services)
+        self.offline: set[str] = set()
         self.unknown_reported: set[str] = set()
+        for inv in cfg.inverters:
+            if inv.sn not in self.blocked:
+                self._create(inv)
+
+    def _create(self, inv) -> bool:
+        try:
+            self.services[inv.sn] = self.factory(inv)
+        except NameTaken as exc:
+            if inv.sn not in self.pending:
+                log.error(t("main.name_taken", section=inv.section, name=exc.name, owner=exc.owner,
+                            seconds=NAME_RETRY))
+            self.pending[inv.sn] = inv
+            return False
+        self.offline.add(inv.sn)
+        if self.pending.pop(inv.sn, None) is not None:
+            log.info(t("main.name_free", section=inv.section))
+        return True
+
+    def retry_pending(self) -> bool:
+        for inv in list(self.pending.values()):
+            self._create(inv)
+        return True
 
     def _known(self, serial: str) -> bool:
         if serial in self.services:
             return True
-        if serial in self.blocked:
-            return False  # already reported at startup
+        if serial in self.blocked or serial in self.pending:
+            return False  # already reported
         if serial not in self.unknown_reported:
             self.unknown_reported.add(serial)
             log.warning(t("main.unknown", serial=serial))
@@ -153,7 +179,7 @@ def main() -> int:
         conflicts = instance_conflicts([inv.deviceinstance for inv in cfg.inverters])
 
     manager = Manager(cfg, Service, conflicts)
-    if not manager.services:
+    if not manager.services and not manager.pending:
         log.error(t("main.none_registered"))
 
     def later(fn):
@@ -183,6 +209,7 @@ def main() -> int:
         return manager.check_stale()
 
     GLib.timeout_add_seconds(STALE_CHECK_INTERVAL, watchdog)
+    GLib.timeout_add_seconds(NAME_RETRY, manager.retry_pending)
 
     if not args.dry_run:
         ours = {svc.cfg.deviceinstance: svc.cfg for svc in manager.services.values()}
