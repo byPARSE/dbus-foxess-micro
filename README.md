@@ -223,6 +223,14 @@ To test with dbus locally: clone velib_python into `ext/velib_python` and start
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...`.
 `FOXESS_LANG=de` overrides the language for a single run.
 
+Shell scripts are tested in an environment that only offers the BusyBox applets of a real
+Ekrano GX (`tests/venus-busybox-applets.txt`):
+
+```sh
+sh tests/venus_env.sh /tmp/venus
+env -i PATH=/tmp/venus/bin sh update.sh --help
+```
+
 ## Credits
 
 The protocol knowledge (frame format, handshake, telemetry offsets) comes from

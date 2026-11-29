@@ -226,6 +226,14 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
 
+Die Shell-Skripte werden in einer Umgebung getestet, die nur die BusyBox-Befehle eines echten
+Ekrano GX bietet (`tests/venus-busybox-applets.txt`):
+
+```sh
+sh tests/venus_env.sh /tmp/venus
+env -i PATH=/tmp/venus/bin sh update.sh --help
+```
+
 ## Credits
 
 Das Protokollwissen (Frame-Format, Handshake, Telemetrie-Offsets) stammt aus
