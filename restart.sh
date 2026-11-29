@@ -5,4 +5,5 @@ FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/
 [ -n "$FOXESS_LANG" ] && FOX_L="$FOXESS_LANG"
 [ "$FOX_L" = "de" ] || FOX_L=en
 m() { if [ "$FOX_L" = "de" ]; then printf "%s" "$2"; else printf "%s" "$1"; fi; }
+svc -u /service/dbus-foxess-micro/log 2>/dev/null
 svc -t /service/dbus-foxess-micro && echo ">> $(m "Service restarted" "Dienst neu gestartet")"

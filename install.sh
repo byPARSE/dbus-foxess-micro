@@ -47,6 +47,7 @@ elif [ -f "$DIR/service/down" ]; then
 else
 	ln -sfn "$DIR/service" "/service/$NAME"
 	sleep 2
+	svc -u "/service/$NAME/log" 2>/dev/null || true   # log first: without it the service would block
 	svc -u "/service/$NAME" 2>/dev/null || true
 	svc -t "/service/$NAME" 2>/dev/null || true
 	echo ">> $(m "Service is running. View log:" "Dienst laeuft. Log ansehen:") tail -F /var/log/$NAME/current | tai64nlocal"

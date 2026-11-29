@@ -110,7 +110,7 @@ So läuft ein Update ab:
 1. Installierte und verfügbare Version vergleichen. Ist schon alles aktuell, passiert nichts.
 2. Das aktuelle Verzeichnis nach `/data/dbus-foxess-micro.bak` sichern.
 3. Die neue Version einspielen. `config.ini` und `cert/` bleiben unangetastet.
-4. **Lief der Dienst**, wird er neu gestartet. Das Skript wartet bis zu 90 s, bis die neue
+4. **Lief der Dienst**, wird er neu gestartet. Das Skript wartet bis zu 120 s, bis die neue
    Version sauber läuft. **War er gestoppt**, bleibt er aus. Die neue Version wird dann nur per
    Selbsttest geprüft (Konfiguration, Module, Zertifikat), ohne sie zu starten.
    Schlägt das fehl, wird **automatisch die alte Version zurückgespielt**.

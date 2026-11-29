@@ -108,7 +108,7 @@ What an update does:
 1. Compare installed and available version. If already up to date, nothing happens.
 2. Back up the current directory to `/data/dbus-foxess-micro.bak`.
 3. Install the new version. `config.ini` and `cert/` are never touched.
-4. **If the service was running**, it is restarted and the script waits up to 90 s until the
+4. **If the service was running**, it is restarted and the script waits up to 120 s until the
    new version runs cleanly. **If it was stopped**, it stays off and the new version is only
    verified with a self-test (configuration, modules, certificate) without starting it.
    If that fails, **the old version is restored automatically**.

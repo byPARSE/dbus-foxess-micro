@@ -21,10 +21,12 @@ BRANCH="stable"
 DIR=${FOX_DIR:-/data/dbus-foxess-micro}
 BAK=${FOX_DIR:-/data/dbus-foxess-micro}.bak
 NAME=dbus-foxess-micro
+SVCDIR=${FOX_SERVICE_DIR:-/service/$NAME}   # test hook
 TMP=/tmp/fox-update
 LOG=${FOX_LOG:-/var/log/$NAME/current}
 INSTALL=${FOX_INSTALL:-install.sh}   # Testhook
-HEALTH_TIMEOUT=90   # seconds; the service waits 20 s for other drivers on start
+HEALTH_TIMEOUT=120  # seconds; the service waits 20 s for other drivers on start
+STABLE_UPTIME=60    # a new process running this long without restart counts as healthy
 # Language for messages: [GLOBAL] language=en|de in config.ini (default en)
 FOX_CFG="${FOX_DIR:-/data/dbus-foxess-micro}/config.ini"
 FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/\1/p' "$FOX_CFG" 2>/dev/null | head -n 1)
@@ -65,14 +67,19 @@ OLD=$(cat "$DIR/version.txt" 2>/dev/null || echo "?")
 # ----- Zustand des Dienstes: running | stopped | notinstalled ---------------
 service_state() {
 	[ -n "$FOX_STATE" ] && { echo "$FOX_STATE"; return; }          # Testhook
-	[ -e "/service/$NAME" ] || { echo notinstalled; return; }
+	[ -e "$SVCDIR" ] || { echo notinstalled; return; }
 	[ -f "$DIR/service/down" ] && { echo stopped; return; }
-	case "$(svstat "/service/$NAME" 2>/dev/null)" in
+	case "$(svstat "$SVCDIR" 2>/dev/null)" in
 		*": up"*) echo running ;;
 		*)        echo stopped ;;
 	esac
 }
 STATE=$(service_state)
+
+# svstat: "/service/x: up (pid 1234) 56 seconds" -> pid / uptime
+svc_pid()    { svstat "$SVCDIR" 2>/dev/null | sed -n 's/.*: up (pid \([0-9]*\)).*/\1/p'; }
+svc_uptime() { svstat "$SVCDIR" 2>/dev/null | sed -n 's/.*: up (pid [0-9]*) \([0-9]*\) seconds.*/\1/p'; }
+
 [ "$START" = "1" ] && [ "$STATE" != "running" ] && say "$(m "Service is off ($STATE) - will be started after the update (--start)." "Dienst ist aus ($STATE) - wird wegen --start nach dem Update gestartet.")"
 
 # ----- Zielversion bestimmen --------------------------------------------------
@@ -137,11 +144,24 @@ if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
 fi
 
 [ "$START" = "1" ] && rm -f "$DIR/service/down"
+PID_BEFORE=$(svc_pid)
+svc -u "$SVCDIR/log" 2>/dev/null   # make sure the log is written
 sh "$DIR/$INSTALL" >/dev/null 2>&1
 
 # ----- Funktionstest ---------------------------------------------------------
+# healthy if the log shows the new version's ready line, or - should the log not
+# be written - if a NEW process has been running stably for STABLE_UPTIME seconds
 healthy() {
-	# Logzeilen ab dem letzten Start der neuen Version
+	log_ready && return 0
+	[ -n "$FOX_STATE" ] && return 1                               # test hook: no svstat
+	pid=$(svc_pid); up=$(svc_uptime)
+	[ -n "$pid" ] && [ "$pid" != "$PID_BEFORE" ] && [ "${up:-0}" -ge "$STABLE_UPTIME" ] || return 1
+	say "$(m "Note: no log output - process runs stably (pid $pid, $up s)." "Hinweis: keine Log-Ausgabe - Prozess laeuft stabil (pid $pid, $up s).")"
+	return 0
+}
+
+log_ready() {
+	# log lines since the last start of the new version
 	awk -v b="Start $NAME v$NEW " 'index($0,b){buf=""; seen=1} seen{buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG" 2>/dev/null \
 		| grep -qE "===== Ready|Listening on|Lausche auf"
 }
