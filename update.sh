@@ -27,7 +27,7 @@ INSTALL=${FOX_INSTALL:-install.sh}   # Testhook
 HEALTH_TIMEOUT=90   # seconds; the service waits 20 s for other drivers on start
 # Language for messages: [GLOBAL] language=en|de in config.ini (default en)
 FOX_CFG="${FOX_DIR:-/data/dbus-foxess-micro}/config.ini"
-FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/\1/p' "$FOX_CFG" 2>/dev/null | head -1)
+FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/\1/p' "$FOX_CFG" 2>/dev/null | head -n 1)
 [ -n "$FOXESS_LANG" ] && FOX_L="$FOXESS_LANG"
 [ "$FOX_L" = "de" ] || FOX_L=en
 m() { if [ "$FOX_L" = "de" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
@@ -79,7 +79,7 @@ if [ -n "$TAG" ]; then
 	NEW="${TAG#v}"
 else
 	URL="https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz"
-	NEW=$(wget -qO- "https://raw.githubusercontent.com/$REPO/$BRANCH/version.txt" 2>/dev/null | tr -d ' \r\n')
+	NEW=$(wget -qO- "https://raw.githubusercontent.com/$REPO/$BRANCH/version.txt" 2>/dev/null | sed -n '1{s/[[:space:]]//g;p;}')
 	[ -n "$NEW" ] || fail "$(m "Cannot fetch latest version (internet? GitHub?)." "Neueste Version nicht abrufbar (Internet? GitHub?).")"
 fi
 
@@ -97,9 +97,9 @@ rm -rf "$TMP" && mkdir -p "$TMP" || fail "$(m "cannot create" "kann nicht anlege
 say "$(m Downloading Lade) $URL"
 wget -qO "$TMP/fox.tgz" "$URL" || fail "$(m "Download failed." "Download fehlgeschlagen.")"
 tar xzf "$TMP/fox.tgz" -C "$TMP" || fail "$(m "Archive is broken." "Archiv defekt.")"
-SRC=$(ls -d "$TMP"/dbus-foxess-micro-* 2>/dev/null | head -1)
+SRC=$(ls -d "$TMP"/dbus-foxess-micro-* 2>/dev/null | head -n 1)
 [ -f "$SRC/dbus-foxess-micro.py" ] && [ -f "$SRC/version.txt" ] || fail "$(m "Archive does not contain the service." "Archiv enthaelt den Dienst nicht.")"
-GOT=$(tr -d ' \r\n' < "$SRC/version.txt")
+GOT=$(sed -n '1{s/[[:space:]]//g;p;}' "$SRC/version.txt")
 [ "$GOT" = "$NEW" ] || say "$(m "Note: archive contains" "Hinweis: Archiv enthaelt") v$GOT"
 NEW="$GOT"
 
