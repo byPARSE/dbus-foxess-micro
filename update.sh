@@ -141,7 +141,7 @@ sh "$DIR/$INSTALL" >/dev/null 2>&1
 healthy() {
 	# Logzeilen ab dem letzten Start der neuen Version
 	awk -v b="Start $NAME v$NEW " 'index($0,b){buf=""; seen=1} seen{buf=buf $0 "\n"} END{printf "%s", buf}' "$LOG" 2>/dev/null \
-		| grep -qE "Listening on|Lausche auf"
+		| grep -qE "===== Ready|Listening on|Lausche auf"
 }
 
 say "$(m "Waiting for v$NEW to start (up to ${HEALTH_TIMEOUT} s) ..." "Warte auf den Start von v$NEW (bis ${HEALTH_TIMEOUT} s) ...")"

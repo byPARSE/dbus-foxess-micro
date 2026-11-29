@@ -49,6 +49,10 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "srv.bad_telemetry": ("{serial}: unreadable telemetry: {error}", "{serial}: Telemetrie nicht lesbar: {error}"),
     # --- main ---------------------------------------------------------------
     "main.start": ("===== Start dbus-foxess-micro v{version} =====", "===== Start dbus-foxess-micro v{version} ====="),
+    # Identical in both languages: update.sh (also older versions, which look
+    # for "Lausche auf") uses this line as the "service is up" marker.
+    "main.ready": ("===== Ready - listening / Lausche auf {host}:{port} =====",
+                   "===== Ready - listening / Lausche auf {host}:{port} ====="),
     "main.configured": ("{count} inverter(s) configured", "{count} Wechselrichter konfiguriert"),
     "main.instance_taken": (
         "[{section}] deviceinstance {instance} is already used by {owner} - inverter will NOT be registered. "

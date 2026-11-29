@@ -122,6 +122,7 @@ class FoxServer(threading.Thread):
             reuse_address=True,
         )
         log.info(t("srv.listening", host=self.host, port=self.port))
+        log.info(t("main.ready", host=self.host, port=self.port))
         self.ready.set()
         async with server:
             await server.serve_forever()

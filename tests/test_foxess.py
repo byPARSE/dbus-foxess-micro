@@ -149,8 +149,11 @@ class I18nTest(unittest.TestCase):
 
     def test_banner_identical(self):
         # update.sh looks for this line - it must not depend on the language
-        en, de = i18n.MESSAGES["main.start"]
-        self.assertEqual(en, de)
+        for key in ("main.start", "main.ready"):
+            en, de = i18n.MESSAGES[key]
+            self.assertEqual(en, de, key)
+        # older update.sh (v0.3/v0.4) look for "Lausche auf"
+        self.assertIn("Lausche auf", i18n.MESSAGES["main.ready"][0])
 
     def test_config_language(self):
         with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as fh:
