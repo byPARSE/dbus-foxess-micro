@@ -69,10 +69,10 @@ Zugriffsebene „Superuser“*, Root-Passwort setzen, SSH im LAN einschalten. Da
 ssh root@<cerbo-ip>
 
 cd /tmp
-wget -O fox.tgz https://github.com/byPARSE/dbus-foxess-micro/archive/refs/heads/main.tar.gz
+wget -O fox.tgz https://github.com/byPARSE/dbus-foxess-micro/archive/refs/heads/stable.tar.gz
 tar xzf fox.tgz
 mkdir -p /data/dbus-foxess-micro
-cp -r /tmp/dbus-foxess-micro-main/. /data/dbus-foxess-micro/
+cp -r /tmp/dbus-foxess-micro-stable/. /data/dbus-foxess-micro/
 sh /data/dbus-foxess-micro/install.sh
 ```
 
@@ -80,15 +80,41 @@ sh /data/dbus-foxess-micro/install.sh
 
 ```sh
 cat /data/dbus-foxess-micro/version.txt                                                 # installiert
-wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/main/version.txt   # neueste
+wget -qO- https://raw.githubusercontent.com/byPARSE/dbus-foxess-micro/stable/version.txt   # neueste
 ```
 
 `install.sh` zeigt beide Versionen am Ende an. Jeder Start des Dienstes schreibt eine Zeile
 `===== Start dbus-foxess-micro vX.Y.Z =====` ins Log. So sieht man, welcher Log-Abschnitt von
 welcher Version stammt.
 
-Updates laufen genauso. Die `config.ini` bleibt dabei erhalten. Der Dienst liegt unter `/data`
-und übersteht dadurch Firmware-Updates, gestartet wird er über `/data/rc.local`.
+Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestartet wird er über
+`/data/rc.local`.
+
+### Updates
+
+```sh
+/data/dbus-foxess-micro/update.sh             # neueste stabile Version (Standard)
+/data/dbus-foxess-micro/update.sh --develop   # Entwicklungsstand, nur zum Testen
+/data/dbus-foxess-micro/update.sh v0.2.0      # bestimmte Version, z. B. Downgrade
+/data/dbus-foxess-micro/update.sh -f          # gleiche Version erneut einspielen
+```
+
+So läuft ein Update ab:
+
+1. Installierte und verfügbare Version vergleichen. Ist schon alles aktuell, passiert nichts.
+2. Das aktuelle Verzeichnis nach `/data/dbus-foxess-micro.bak` sichern.
+3. Die neue Version einspielen. `config.ini` und `cert/` bleiben unangetastet.
+4. Den Dienst neu starten und bis zu 90 s warten, bis die neue Version sauber läuft.
+   Klappt das nicht, wird **automatisch die alte Version zurückgespielt**.
+
+### Branches
+
+| Branch | Inhalt |
+|---|---|
+| `stable` | freigegebene Versionen (Standard für Installation und `update.sh`) |
+| `develop` | aktuelle Entwicklung, kann ungetestet sein |
+
+Freigegebene Versionen gibt es zusätzlich als [Releases](https://github.com/byPARSE/dbus-foxess-micro/releases).
 
 ### 3. Konfigurieren
 
