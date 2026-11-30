@@ -66,6 +66,15 @@ ssh root@192.168.1.1 sh /tmp/foxpv-setup.sh
 Fresh OpenWrt has no password yet, just press Enter. If `ssh` complains about an old key:
 `ssh-keygen -R 192.168.1.1`.
 
+> **Home network also 192.168.1.x?** Fresh OpenWrt uses `192.168.1.1` on LAN. If your home
+> network is `192.168.1.0/24` too, connect the **WAN port only after this step**. Afterwards
+> the LAN is on `192.168.77.1` and there is no conflict.
+
+> **SSH key instead of password:** the OpenWrt image for the Mango (ramips/mt76x8) supports
+> **no ED25519**, only RSA. An ED25519 key is rejected silently. Use an RSA key, e.g.
+> `ssh-keygen -t rsa -b 3072 -f ~/.ssh/id_rsa_foxpv`, and install it with
+> `ssh root@192.168.77.1 'cat > /etc/dropbear/authorized_keys' < ~/.ssh/id_rsa_foxpv.pub`.
+
 The script sets everything up and reboots the router. **Afterwards it has new addresses:**
 
 - By cable at the LAN port: **http://192.168.77.1** or `ssh root@192.168.77.1`

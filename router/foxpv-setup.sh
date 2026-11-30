@@ -53,6 +53,7 @@ echo ">> $(m "Configuring Fox PV gateway" "Konfiguriere Fox-PV-Gateway") (Cerbo:
 
 # ----- System ----------------------------------------------------------------
 uci set system.@system[0].hostname='foxpv-gw'
+uci set system.@system[0].cronloglevel='9'   # BusyBox crond logs every run as cron.err otherwise
 uci set system.@system[0].zonename='Europe/Berlin'
 uci set system.@system[0].timezone='CET-1CEST,M3.5.0,M10.5.0/3'
 uci set system.ntp.enabled='1'

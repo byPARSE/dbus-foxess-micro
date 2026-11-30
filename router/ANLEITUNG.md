@@ -68,6 +68,15 @@ ssh root@192.168.1.1 sh /tmp/foxpv-setup.sh
 Frisches OpenWrt hat noch kein Passwort, Enter reicht. Falls `ssh` wegen eines alten
 Schlüssels meckert: `ssh-keygen -R 192.168.1.1`.
 
+> **Heimnetz ist auch 192.168.x.1?** Frisches OpenWrt benutzt am LAN `192.168.1.1`.
+> Liegt dein Heimnetz ebenfalls in `192.168.1.0/24`, die **WAN-Buchse erst nach diesem
+> Schritt** anschließen. Danach liegt das LAN auf `192.168.77.1`, und es gibt keinen Konflikt mehr.
+
+> **SSH-Schlüssel statt Passwort:** Das OpenWrt-Image für den Mango (ramips/mt76x8) kann
+> **kein ED25519**, nur RSA. Ein ED25519-Schlüssel wird ohne Meldung abgelehnt. Also einen
+> RSA-Schlüssel nehmen, z. B. `ssh-keygen -t rsa -b 3072 -f ~/.ssh/id_rsa_foxpv`, und
+> eintragen mit `ssh root@192.168.77.1 'cat > /etc/dropbear/authorized_keys' < ~/.ssh/id_rsa_foxpv.pub`.
+
 Das Skript richtet alles ein und startet den Router neu. **Danach hat er neue Adressen:**
 
 - Per Kabel an der LAN-Buchse: **http://192.168.77.1** bzw. `ssh root@192.168.77.1`
