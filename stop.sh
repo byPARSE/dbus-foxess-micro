@@ -9,4 +9,4 @@ FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/
 m() { if [ "$FOX_L" = "de" ]; then printf "%s" "$2"; else printf "%s" "$1"; fi; }
 touch "$DIR/service/down"
 svc -d /service/dbus-foxess-micro 2>/dev/null
-echo ">> $(m "Service stopped and stays off. Start again:" "Dienst gestoppt und bleibt aus. Wieder starten:") $DIR/start.sh"
+echo ">> $(m "Service stopped and stays off. Start again:" "Dienst gestoppt und bleibt aus. Wieder starten:") sh $DIR/start.sh"

@@ -66,7 +66,7 @@ if [ "$NOSTART" = "1" ]; then
 	echo ">> $(m "Service was NOT started (--no-start)." "Dienst wurde NICHT gestartet (--no-start).")"
 elif [ -f "$DIR/service/down" ]; then
 	ln -sfn "$DIR/service" "/service/$NAME"
-	echo ">> $(m "Service is permanently stopped (service/down) - start with:" "Dienst ist dauerhaft gestoppt (service/down) - starten mit:") $DIR/start.sh"
+	echo ">> $(m "Service is permanently stopped (service/down) - start with:" "Dienst ist dauerhaft gestoppt (service/down) - starten mit:") sh $DIR/start.sh"
 else
 	ln -sfn "$DIR/service" "/service/$NAME"
 	sleep 2

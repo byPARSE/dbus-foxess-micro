@@ -147,7 +147,7 @@ if [ "$STATE" != "running" ] && [ "$START" != "1" ]; then
 		say "$CHECK"
 		new_options
 		say "$(m "Update successful (v$OLD -> v$NEW). Service stays OFF ($STATE)." "Update erfolgreich (v$OLD -> v$NEW). Dienst bleibt AUS ($STATE).")"
-		[ "$STATE" = "stopped" ] && say "$(m "Start with" "Starten mit"): $DIR/start.sh"
+		[ "$STATE" = "stopped" ] && say "$(m "Start with" "Starten mit"): sh $DIR/start.sh"
 		rm -rf "$TMP"
 		exit 0
 	fi

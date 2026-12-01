@@ -98,11 +98,11 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 ### Updates
 
 ```sh
-/data/dbus-foxess-micro/update.sh             # neueste stabile Version (Standard)
-/data/dbus-foxess-micro/update.sh --develop   # Entwicklungsstand, nur zum Testen
-/data/dbus-foxess-micro/update.sh v0.2.0      # bestimmte Version, z. B. Downgrade
-/data/dbus-foxess-micro/update.sh -f          # gleiche Version erneut einspielen
-/data/dbus-foxess-micro/update.sh --start     # danach starten, auch wenn er aus war
+sh /data/dbus-foxess-micro/update.sh             # neueste stabile Version (Standard)
+sh /data/dbus-foxess-micro/update.sh --develop   # Entwicklungsstand, nur zum Testen
+sh /data/dbus-foxess-micro/update.sh v0.2.0      # bestimmte Version, z. B. Downgrade
+sh /data/dbus-foxess-micro/update.sh -f          # gleiche Version erneut einspielen
+sh /data/dbus-foxess-micro/update.sh --start     # danach starten, auch wenn er aus war
 ```
 
 So läuft ein Update ab:
@@ -121,9 +121,9 @@ So läuft ein Update ab:
 ### Dienst starten und stoppen
 
 ```sh
-/data/dbus-foxess-micro/stop.sh      # stoppen; bleibt aus, auch nach Neustart und Updates
-/data/dbus-foxess-micro/start.sh     # wieder starten
-/data/dbus-foxess-micro/restart.sh   # neu starten, z. B. nach Änderung der config.ini
+sh /data/dbus-foxess-micro/stop.sh      # stoppen; bleibt aus, auch nach Neustart und Updates
+sh /data/dbus-foxess-micro/start.sh     # wieder starten
+sh /data/dbus-foxess-micro/restart.sh   # neu starten, z. B. nach Änderung der config.ini
 python3 /data/dbus-foxess-micro/dbus-foxess-micro.py --check   # Konfiguration prüfen
 ```
 
@@ -143,7 +143,7 @@ Freigegebene Versionen gibt es zusätzlich als [Releases](https://github.com/byP
 
 ```sh
 nano /data/dbus-foxess-micro/config.ini
-/data/dbus-foxess-micro/restart.sh
+sh /data/dbus-foxess-micro/restart.sh
 ```
 
 ```ini
@@ -205,7 +205,7 @@ also nach Updates weiter. `config.sample.ini` wird bei jedem Update ersetzt und 
 Optionen. Welche davon deine `config.ini` nicht setzt, zeigt:
 
 ```sh
-/data/dbus-foxess-micro/config-diff.sh
+sh /data/dbus-foxess-micro/config-diff.sh
 ```
 
 ### Deinstallieren

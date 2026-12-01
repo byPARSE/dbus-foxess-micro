@@ -96,11 +96,11 @@ The service lives in `/data`, so it survives firmware updates. It is started via
 ### Updates
 
 ```sh
-/data/dbus-foxess-micro/update.sh             # latest stable version (default)
-/data/dbus-foxess-micro/update.sh --develop   # development state, for testing only
-/data/dbus-foxess-micro/update.sh v0.2.0      # a specific version, e.g. downgrade
-/data/dbus-foxess-micro/update.sh -f          # reinstall the same version
-/data/dbus-foxess-micro/update.sh --start     # start afterwards even if it was stopped
+sh /data/dbus-foxess-micro/update.sh             # latest stable version (default)
+sh /data/dbus-foxess-micro/update.sh --develop   # development state, for testing only
+sh /data/dbus-foxess-micro/update.sh v0.2.0      # a specific version, e.g. downgrade
+sh /data/dbus-foxess-micro/update.sh -f          # reinstall the same version
+sh /data/dbus-foxess-micro/update.sh --start     # start afterwards even if it was stopped
 ```
 
 What an update does:
@@ -119,9 +119,9 @@ What an update does:
 ### Starting and stopping the service
 
 ```sh
-/data/dbus-foxess-micro/stop.sh      # stop; stays off, also after reboot and updates
-/data/dbus-foxess-micro/start.sh     # start again
-/data/dbus-foxess-micro/restart.sh   # restart, e.g. after editing config.ini
+sh /data/dbus-foxess-micro/stop.sh      # stop; stays off, also after reboot and updates
+sh /data/dbus-foxess-micro/start.sh     # start again
+sh /data/dbus-foxess-micro/restart.sh   # restart, e.g. after editing config.ini
 python3 /data/dbus-foxess-micro/dbus-foxess-micro.py --check   # check the configuration
 ```
 
@@ -141,7 +141,7 @@ Released versions are also available as [Releases](https://github.com/byPARSE/db
 
 ```sh
 nano /data/dbus-foxess-micro/config.ini
-/data/dbus-foxess-micro/restart.sh
+sh /data/dbus-foxess-micro/restart.sh
 ```
 
 ```ini
@@ -202,7 +202,7 @@ after updates. `config.sample.ini` is replaced on every update and documents all
 To see which ones your `config.ini` does not set:
 
 ```sh
-/data/dbus-foxess-micro/config-diff.sh
+sh /data/dbus-foxess-micro/config-diff.sh
 ```
 
 ### Uninstall
