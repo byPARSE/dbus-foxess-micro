@@ -92,9 +92,14 @@ wall. The router is only rated for 0–40 °C.
 ## Step 5: Bring the inverters into the fox-pv Wi-Fi
 
 This is done once via Bluetooth:
-- with the **FoxESS app** (network / Wi-Fi setup of the device): enter SSID `fox-pv` and the
+- with the **FoxESS app** (network / Wi-Fi setup of the device): select `fox-pv` and enter the
   password from `FOXPV_KEY`,
 - or without the app using the Bluetooth script of the *foxess_local_gateway* project.
+
+> **Was the inverter already connected to another Wi-Fi?** Then the app first shows **no
+> Wi-Fi list**. Reset or delete the inverter's existing Wi-Fi settings in the app first. After
+> that the list shows up again and `fox-pv` can be selected without problems. This is what
+> happened on the first real installation (Q1-2400-E).
 
 After 1–2 minutes it should appear in the fox-pv Wi-Fi (see checks below).
 
@@ -142,6 +147,7 @@ Via SSH on the Mango:
 | Problem | Solution |
 |---|---|
 | Inverter does not find `fox-pv` | It only supports 2.4 GHz. Reduce the distance. Check `iwinfo`. |
+| The app shows no Wi-Fi list | Reset the inverter's old Wi-Fi settings in the app, see step 5. |
 | With Wi-Fi uplink `fox-pv` is missing entirely | Mango and home router share one radio. If the home router cannot be reached, fox-pv does not start either. Check the home Wi-Fi password and 2.4 GHz reception. |
 | No access to the router anymore | By cable at LAN: `192.168.77.1`. If necessary hold the reset button for 10 seconds: factory reset, then continue at step 3. |
 | The Cerbo IP has changed | `foxpv-set-cerbo <new IP>` and give the Cerbo a fixed IP in the home router. |

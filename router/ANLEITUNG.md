@@ -94,10 +94,15 @@ Dachboden, Garagenwand. Der Router ist nur für 0–40 °C ausgelegt.
 ## Schritt 5: Wechselrichter ins fox-pv-WLAN bringen
 
 Das geht einmalig per Bluetooth:
-- über die **Fox-App** (Netzwerk-/WLAN-Einrichtung des Geräts): SSID `fox-pv` und das
+- über die **Fox-App** (Netzwerk-/WLAN-Einrichtung des Geräts): `fox-pv` auswählen und das
   Passwort aus `FOXPV_KEY` eintragen,
 - oder ohne App mit dem Bluetooth-Skript des Projekts *foxess_local_gateway*.
-  Das bereite ich bei Bedarf vor.
+
+> **War der Wechselrichter schon mit einem anderen WLAN verbunden?** Dann zeigt die App
+> zunächst **keine WLAN-Liste** an. Erst die vorhandenen WLAN-Einstellungen des
+> Wechselrichters in der App zurücksetzen bzw. löschen. Danach erscheint die Liste wieder,
+> und `fox-pv` lässt sich ohne Probleme auswählen. So erlebt beim ersten echten Einsatz
+> (Q1-2400-E).
 
 Nach 1–2 Minuten sollte er im fox-pv-WLAN auftauchen (Prüfung siehe unten).
 
@@ -148,6 +153,7 @@ Per SSH auf dem Mango:
 | Problem | Lösung |
 |---|---|
 | Wechselrichter findet `fox-pv` nicht | Er kann nur 2,4 GHz. Abstand verringern. `iwinfo` prüfen. |
+| App zeigt keine WLAN-Liste an | Alte WLAN-Einstellungen des Wechselrichters in der App zurücksetzen, siehe Schritt 5. |
 | Bei WLAN-Uplink fehlt `fox-pv` ganz | Mango und FritzBox teilen sich ein Funkmodul. Ist die FritzBox nicht erreichbar, startet auch fox-pv nicht. FritzBox-Passwort und 2,4-GHz-Empfang prüfen. |
 | Kein Zugriff mehr auf den Router | Per Kabel an LAN: `192.168.77.1`. Notfalls Reset-Knopf 10 Sekunden halten: Werkszustand, dann ab Schritt 3. |
 | Cerbo-IP hat sich geändert | `foxpv-set-cerbo <neue IP>` und in der FritzBox eine feste IP vergeben. |

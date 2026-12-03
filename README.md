@@ -4,9 +4,12 @@
 
 **FoxESS M1/Q1 micro inverters as PV inverters in the Victron system, fully local, no cloud.**
 
-> ⚠️ **Beta.** The protocol comes from reverse engineering (see [Credits](#credits)).
-> Tested with simulated inverters, the Victron dbus and a live Ekrano GX. Feedback with real
-> FoxESS hardware is welcome.
+> ✅ **Runs on real hardware:** a FoxESS **Q1-2400-E** on a Cerbo GX (Venus OS 3.85), router
+> GL.iNet Mango with Wi-Fi uplink, since December 2026. The values show up correctly in the
+> Victron system and in VRM.
+>
+> ⚠️ **Still beta.** The protocol comes from reverse engineering (see [Credits](#credits)).
+> Feedback with other models (especially the M1 series) is welcome.
 
 ---
 
@@ -35,7 +38,7 @@ This project impersonates that cloud on the Cerbo:
 | Model | Inputs | Status |
 |---|---|---|
 | M1-600/800/1000/1200-E | 2 | M1-800-E tested in the reference project |
-| Q1-1600/2000/2400/2500-E | 4 | Q1-2000-E tested in the reference project |
+| Q1-1600/2000/2400/2500-E | 4 | **Q1-2400-E tested with this project** on a Cerbo GX; Q1-2000-E tested in the reference project |
 
 Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 

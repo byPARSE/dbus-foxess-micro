@@ -4,9 +4,12 @@
 
 **FoxESS M1/Q1 Mikrowechselrichter als PV-Wechselrichter im Victron-System, ganz ohne Cloud.**
 
-> ⚠️ **Beta.** Das Protokoll stammt aus Reverse Engineering (siehe [Credits](#credits)).
-> Getestet mit simulierten Wechselrichtern und dem Victron-dbus. Rückmeldungen mit echter
-> Hardware sind willkommen.
+> ✅ **Läuft mit echter Hardware:** ein FoxESS **Q1-2400-E** an einem Cerbo GX (Venus OS 3.85),
+> Router GL.iNet Mango mit WLAN-Uplink, seit Dezember 2026. Die Werte kommen korrekt im
+> Victron-System und im VRM an.
+>
+> ⚠️ **Weiterhin Beta.** Das Protokoll stammt aus Reverse Engineering (siehe [Credits](#credits)).
+> Rückmeldungen mit anderen Modellen (vor allem der M1-Serie) sind willkommen.
 
 ---
 
@@ -35,7 +38,7 @@ Dieses Projekt gibt sich auf dem Cerbo als diese Cloud aus:
 | Modell | Eingänge | Status |
 |---|---|---|
 | M1-600/800/1000/1200-E | 2 | M1-800-E im Referenzprojekt getestet |
-| Q1-1600/2000/2400/2500-E | 4 | Q1-2000-E im Referenzprojekt getestet |
+| Q1-1600/2000/2400/2500-E | 4 | **Q1-2400-E mit diesem Projekt getestet** (Cerbo GX); Q1-2000-E im Referenzprojekt getestet |
 
 Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 
