@@ -12,6 +12,7 @@ Page {
 	readonly property bool running: installed.valid
 	readonly property int updState: stateItem.valid ? stateItem.value : 0
 	readonly property bool develop: channel.valid && channel.value === 1
+	readonly property bool backToStable: isSwitch.valid && isSwitch.value === 1
 	readonly property bool hasAvailable: available.valid && available.value !== ""
 	readonly property bool busy: updState === 1 || updState === 2
 	// stable: a newer release; develop: another commit than the installed one (the service decides)
@@ -30,6 +31,7 @@ Page {
 		case 5: return qsTrId("foxessmicro_state_check_failed")
 		}
 		if (!root.hasAvailable) return "--"
+		if (root.backToStable) return qsTrId("foxessmicro_state_develop_installed")
 		if (isNewer.valid && isNewer.value === 1) return qsTrId("foxessmicro_state_update_available")
 		return qsTrId("foxessmicro_state_up_to_date")
 	}
@@ -43,6 +45,7 @@ Page {
 	VeQuickItem { id: availableCommit; uid: root.svc + "/Update/AvailableCommit" }
 	VeQuickItem { id: installedCommit; uid: root.svc + "/Update/InstalledCommit" }
 	VeQuickItem { id: isNewer; uid: root.svc + "/Update/IsNewer" }
+	VeQuickItem { id: isSwitch; uid: root.svc + "/Update/IsSwitch" }
 	VeQuickItem { id: lastCheck; uid: root.svc + "/Update/LastCheck" }
 	VeQuickItem { id: stateItem; uid: root.svc + "/Update/State" }
 	VeQuickItem { id: message; uid: root.svc + "/Update/Message" }
@@ -103,9 +106,11 @@ Page {
 			}
 
 			ListButton {
-				text: root.develop ? qsTrId("foxessmicro_install_develop") : qsTrId("foxessmicro_install_update")
+				text: root.develop ? qsTrId("foxessmicro_install_develop")
+						: root.backToStable ? qsTrId("foxessmicro_back_to_stable") : qsTrId("foxessmicro_install_update")
 				secondaryText: root.withCommit(available.value, availableCommit)
-				caption: root.develop ? qsTrId("foxessmicro_develop_warning") : qsTrId("foxessmicro_install_hint")
+				caption: root.develop ? qsTrId("foxessmicro_develop_warning")
+					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint")
 				writeAccessLevel: VenusOS.User_AccessType_Installer
 				preferredVisible: root.canInstall
 				onClicked: installCmd.setValue(1)

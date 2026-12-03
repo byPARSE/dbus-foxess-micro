@@ -10,8 +10,10 @@ session: update.sh restarts this service, so it must not be our child.
     /Update/Available   version on GitHub for the channel, "" = unknown
     /Update/AvailableCommit  develop: short commit of the branch on GitHub
     /Update/InstalledCommit  develop: short commit installed from the GUI ("" = unknown)
-    /Update/IsNewer     1 if there is something to install: stable: a newer version,
+    /Update/IsNewer     1 if there is something to install: stable: a newer version, or
+                        the release while a development version (x.y.z-dev) is installed;
                         develop: another commit than the installed one
+    /Update/IsSwitch    1 if that is the way back from a development version to the release
     /Update/LastCheck   unix time of the last successful check, 0 = never
     /Update/State       see STATE_*
     /Update/Message     last line of the update log, or the error of the check
@@ -66,6 +68,12 @@ def parse_version(text: str) -> tuple:
 def is_newer(available: str, installed: str) -> bool:
     a, i = parse_version(available), parse_version(installed)
     return bool(a) and bool(i) and a > i
+
+
+def is_prerelease(version: str) -> bool:
+    """'0.8.0-dev' (develop) -> True, '0.8.0' (release) -> False."""
+    v = parse_version(version)
+    return bool(v) and v[3] == 0
 
 
 def fetch_version(channel: str, timeout: int = 20) -> str:
@@ -144,7 +152,12 @@ class UpdateCore:
     def update_available(self) -> bool:
         if self.channel == "develop":
             return bool(self.available_commit) and self.available_commit != self.installed_commit
-        return is_newer(self.available, self.installed)
+        return is_newer(self.available, self.installed) or self.is_switch()
+
+    def is_switch(self) -> bool:
+        """Stable while a development version is installed: offer the release, even if older."""
+        return (self.channel == "stable" and is_prerelease(self.installed) and bool(parse_version(self.available))
+                and self.available != self.installed and not is_newer(self.available, self.installed))
 
     def _set_available(self, version: str, commit: str = "") -> None:
         self.available = version
@@ -152,6 +165,7 @@ class UpdateCore:
         self.publish("/Update/Available", version)
         self.publish("/Update/AvailableCommit", commit[:7])
         self.publish("/Update/IsNewer", 1 if self.update_available() else 0)
+        self.publish("/Update/IsSwitch", 1 if self.is_switch() else 0)
 
     # ---------------------------------------------------------------- channel
     def set_channel(self, value) -> None:
@@ -352,7 +366,7 @@ class UpdateService:
         svc.add_path("/DeviceInstance", 0)   # MQTT topic N/<id>/foxessmicro/0/...
         for path, value in (("/Update/Installed", __version__), ("/Update/InstalledCommit", ""),
                             ("/Update/Channel", 0), ("/Update/Available", ""), ("/Update/AvailableCommit", ""),
-                            ("/Update/IsNewer", 0), ("/Update/LastCheck", 0), ("/Update/State", STATE_IDLE),
+                            ("/Update/IsNewer", 0), ("/Update/IsSwitch", 0), ("/Update/LastCheck", 0), ("/Update/State", STATE_IDLE),
                             ("/Update/Message", "")):
             svc.add_path(path, value)
         svc.add_path("/Update/Check", 0, writeable=True, onchangecallback=self._on_write)

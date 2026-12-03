@@ -11,6 +11,7 @@ PluginPage {
 	readonly property bool running: installed.dataItem.valid
 	readonly property int updState: stateItem.dataItem.valid ? stateItem.dataItem.value : 0
 	readonly property bool develop: channel.dataItem.valid && channel.dataItem.value === 1
+	readonly property bool backToStable: isSwitch.dataItem.valid && isSwitch.dataItem.value === 1
 	readonly property bool hasAvailable: available.dataItem.valid && available.dataItem.value !== ""
 	readonly property bool busy: updState === 1 || updState === 2
 	// stable: a newer release; develop: another commit than the installed one (the service decides)
@@ -31,6 +32,7 @@ PluginPage {
 		case 5: return qsTrId("foxessmicro_state_check_failed")
 		}
 		if (!root.hasAvailable) return "--"
+		if (root.backToStable) return qsTrId("foxessmicro_state_develop_installed")
 		if (isNewer.dataItem.valid && isNewer.dataItem.value === 1) return qsTrId("foxessmicro_state_update_available")
 		return qsTrId("foxessmicro_state_up_to_date")
 	}
@@ -104,9 +106,11 @@ PluginPage {
 		}
 
 		PluginListButton {
-			text: root.develop ? qsTrId("foxessmicro_install_develop") : qsTrId("foxessmicro_install_update")
+			text: root.develop ? qsTrId("foxessmicro_install_develop")
+					: root.backToStable ? qsTrId("foxessmicro_back_to_stable") : qsTrId("foxessmicro_install_update")
 			secondaryText: root.withCommit(available.dataItem.value, availableCommit)
-			caption: root.develop ? qsTrId("foxessmicro_develop_warning") : qsTrId("foxessmicro_install_hint")
+			caption: root.develop ? qsTrId("foxessmicro_develop_warning")
+					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint")
 			writeAccessLevel: PluginAccessLevel.Installer
 			preferredVisible: root.canInstall
 			onClicked: installCmd.dataItem.setValue(1)
@@ -129,6 +133,12 @@ PluginPage {
 			id: installedCommit
 			dataItem.serviceType: "foxessmicro"
 			dataItem.path: "/Update/InstalledCommit"
+			preferredVisible: false
+		}
+		PluginListText {
+			id: isSwitch
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/IsSwitch"
 			preferredVisible: false
 		}
 		PluginListText {

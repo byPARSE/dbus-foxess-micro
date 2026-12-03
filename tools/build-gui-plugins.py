@@ -70,6 +70,11 @@ TRANSLATIONS = {
     "foxessmicro_state_check_failed": {"en": "Check failed", "de": "Prüfung fehlgeschlagen"},
     "foxessmicro_state_update_available": {"en": "Update available", "de": "Update verfügbar"},
     "foxessmicro_state_up_to_date": {"en": "Up to date", "de": "Aktuell"},
+    "foxessmicro_state_develop_installed": {"en": "Development version installed", "de": "Entwicklungsstand installiert"},
+    "foxessmicro_back_to_stable": {"en": "Back to stable", "de": "Zurück zu Stable"},
+    "foxessmicro_back_to_stable_hint": {
+        "en": "Replaces the development version with the current release. Versions before 0.8.0 have no update page.",
+        "de": "Ersetzt den Entwicklungsstand durch das aktuelle Release. Versionen vor 0.8.0 haben keine Update-Seite."},
     "foxessmicro_check_now": {"en": "Check for updates", "de": "Nach Updates suchen"},
     "foxessmicro_check": {"en": "Check", "de": "Prüfen"},
     "foxessmicro_install_update": {"en": "Install update", "de": "Update installieren"},
@@ -82,7 +87,7 @@ TRANSLATIONS = {
         "de": "Ungetesteter Entwicklungsstand, nur zum Testen. Zurück zu Releases: Stable wählen und installieren."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.2"     # raise when the pages change
+PLUGIN_VERSION = "1.3"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page

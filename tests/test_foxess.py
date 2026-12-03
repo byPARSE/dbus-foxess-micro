@@ -446,6 +446,26 @@ class UpdateCoreTest(unittest.TestCase):
         self.assertEqual(self.values["/Update/State"], self.updater.STATE_CHECK_FAILED)
         self.assertIn("wget exit 4", self.values["/Update/Message"])
 
+    def test_back_to_stable_from_develop(self):
+        u = self.updater
+        self.assertTrue(u.is_prerelease("0.8.0-dev"))
+        self.assertFalse(u.is_prerelease("0.8.0"))
+        # develop installed, stable is the matching release or an older one: offer the switch
+        for remote in ("0.8.0", "0.7.1"):
+            self.values.clear()
+            c = self.core(installed="0.8.0-dev", remote=remote)
+            c.set_channel(0)
+            c.check()
+            self.assertEqual(self.values["/Update/IsNewer"], 1, remote)
+            self.assertEqual(self.values["/Update/IsSwitch"], 0 if remote == "0.8.0" else 1, remote)
+        # a release installed: an older stable is never offered
+        c = self.core(installed="0.8.0", remote="0.7.1")
+        c.set_channel(0)
+        c.check()
+        self.assertEqual(self.values["/Update/IsNewer"], 0)
+        self.assertEqual(self.values["/Update/IsSwitch"], 0)
+        self.assertFalse(c.install())
+
     def test_install_only_when_newer_on_stable(self):
         c = self.core(remote="0.7.1")
         c.set_channel(0)
