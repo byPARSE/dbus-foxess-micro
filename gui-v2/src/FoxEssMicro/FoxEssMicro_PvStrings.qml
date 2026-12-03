@@ -6,16 +6,20 @@ import Victron.GuiPlugins
 PluginDevicePage {
 	id: root
 
-	readonly property bool isFox: serviceUid.indexOf("pvinverter.foxess_") >= 0
+	// dbus-foxess-micro sets /Mgmt/ProcessName; other drivers with product id 0xFFFF do not.
+	readonly property bool isFox: processName.dataItem.valid && processName.dataItem.value === "dbus-foxess-micro"
 
-	// uid of a path on this inverter; empty for other devices (shared product id 0xFFFF)
+	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? serviceUid + path : "" }
 
 	title: "PV strings"
 
 	PluginItemListView {
 		PluginListText {
-			text: "No FoxESS string data for this device."
+			id: processName
+			text: processName.dataItem.valid ? "No FoxESS string data for this device." : "Waiting for data..."
+			secondaryText: root.serviceUid.length > 0 ? root.serviceUid : "(no device)"
+			dataItem.uid: root.serviceUid.length > 0 ? root.serviceUid + "/Mgmt/ProcessName" : ""
 			preferredVisible: !root.isFox
 		}
 

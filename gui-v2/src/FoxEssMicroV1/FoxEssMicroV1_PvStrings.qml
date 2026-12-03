@@ -9,17 +9,22 @@ DeviceListPluginPage {
 	id: root
 
 	readonly property string devUid: root.device ? root.device.serviceUid : ""
-	readonly property bool isFox: devUid.indexOf("pvinverter.foxess_") >= 0
+	// dbus-foxess-micro sets /Mgmt/ProcessName; other drivers with product id 0xFFFF do not.
+	// (The uid itself is no help: "dbus/com.victronenergy...." locally, "mqtt/pvinverter/<n>" remotely.)
+	readonly property bool isFox: processName.valid && processName.value === "dbus-foxess-micro"
 
-	// uid of a path on this inverter; empty for other devices (shared product id 0xFFFF)
+	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? devUid + path : "" }
+
+	Component.onCompleted: console.info("FoxEssMicroV1: device", devUid, "process", processName.value)
 
 	title: "PV strings"
 
 	GradientListView {
 		model: VisibleItemModel {
 			ListText {
-				text: "No FoxESS string data for this device."
+				text: processName.valid ? "No FoxESS string data for this device." : "Waiting for data..."
+				secondaryText: root.devUid.length > 0 ? root.devUid : "(no device)"
 				preferredVisible: !root.isFox
 			}
 
@@ -75,6 +80,7 @@ DeviceListPluginPage {
 		}
 	}
 
+	VeQuickItem { id: processName; uid: root.devUid.length > 0 ? root.devUid + "/Mgmt/ProcessName" : "" }
 	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/1/V") }
 	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/1/I") }
 	VeQuickItem { id: pv1P; uid: root.pathUid("/Pv/1/P") }
