@@ -141,7 +141,7 @@ wählen:
 | Kanal | Installiert |
 |---|---|
 | **Stable** (Standard) | das neueste Release, nur wenn es neuer ist als das installierte |
-| **Develop** | den Entwicklungsstand, immer (zum Testen; zurück: Stable wählen) |
+| **Develop** | den Entwicklungsstand, sobald er neue Commits hat (zum Testen; zurück: Stable wählen → **Zurück zu Stable**, ab v0.8.0) |
 
 Kanal wählen und Installieren brauchen die Zugriffsstufe **Installer** (Benutzer- und
 Installateur-Passwort des GX-Geräts), Prüfen geht für alle. Der Dienst schaut einmal täglich auf

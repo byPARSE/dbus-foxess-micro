@@ -467,6 +467,26 @@ class UpdateCoreTest(unittest.TestCase):
         self.assertEqual(self.values["/Update/IsSwitch"], 0)
         self.assertFalse(c.install())
 
+    def test_stale_marker_is_dropped(self):
+        # left by a GUI switch to 0.7.1 (no update page); later 0.8.0 came via the command line
+        with open(os.path.join(self.tmp, "running"), "w") as fh:
+            fh.write("1796340000 stable 0.7.1 - 0.8.0-dev\n")
+        with open(os.path.join(self.tmp, "result"), "w") as fh:
+            fh.write("0\n")
+        with open(os.path.join(self.tmp, "log"), "w") as fh:
+            fh.write(">> v0.7.1 laeuft. Update erfolgreich (v0.8.0-dev -> v0.7.1).\n")
+        c = self.core(installed="0.8.0")
+        self.assertFalse(c.poll_result())
+        self.assertNotIn("/Update/State", self.values)        # nothing shown
+        self.assertEqual(os.listdir(self.tmp), [])
+        # the old marker format (4 fields) is treated the same way
+        with open(os.path.join(self.tmp, "running"), "w") as fh:
+            fh.write("1796340000 stable 0.7.1 -\n")
+        with open(os.path.join(self.tmp, "result"), "w") as fh:
+            fh.write("0\n")
+        self.assertFalse(self.core(installed="0.8.0").poll_result())
+        self.assertNotIn("/Update/State", self.values)
+
     def test_install_only_when_newer_on_stable(self):
         c = self.core(remote="0.7.1")
         c.set_channel(0)

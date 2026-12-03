@@ -251,7 +251,9 @@ class UpdateCore:
             except FileNotFoundError:
                 pass
         with open(self._file("running"), "w") as fh:
-            fh.write(f"{int(time.time())} {self.channel} {self.available} {self.available_commit or '-'}\n")
+            # time, channel, target version, commit, version before the update
+            fh.write(f"{int(time.time())} {self.channel} {self.available} {self.available_commit or '-'} "
+                     f"{self.installed}\n")
         args = update_args(self.channel)
         log.info(t("upd.start", channel=self.channel, version=self.available or "?"))
         # own session: update.sh stops and restarts this process
@@ -304,10 +306,19 @@ class UpdateCore:
             return True
         try:
             with open(running) as fh:
-                _, channel, _, commit = (fh.read().split() + ["", "", "", ""])[:4]
+                _, channel, target, commit, before = (fh.read().split() + [""] * 5)[:5]
         except OSError:
-            channel, commit = "", ""
+            channel, target, commit, before = "", "", "", ""
         os.unlink(running)
+        # stale: e.g. the GUI switched to an old release without this page, and update.sh
+        # on the command line came back later. Only show results that fit this version.
+        if self.installed not in (target, before) or (not before and code == "0" and self.installed != target):
+            for name in ("result", "log"):
+                try:
+                    os.unlink(self._file(name))
+                except FileNotFoundError:
+                    pass
+            return False
         if code == "0":
             self._remember_commit(commit if channel == "develop" and commit != "-" else "")
         self._show_result(code=code)

@@ -136,7 +136,7 @@ version and has a button to install it. The update channel can be chosen there:
 | Channel | Installs |
 |---|---|
 | **Stable** (default) | the latest release, only when it is newer than the installed one |
-| **Develop** | the development state, always (for testing; back: choose Stable) |
+| **Develop** | the development state, whenever it has new commits (for testing; back: choose Stable → **Back to stable**, from v0.8.0 on) |
 
 Choosing the channel and installing need the access level **Installer** (user and installer
 password of the GX device); checking works for everyone. The service checks GitHub once a day
