@@ -60,8 +60,9 @@ Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 
 Die Victron-Oberfläche zeigt bei PV-Wechselrichtern keine Strings an. Ein kleines
 **GUI-Plugin** ergänzt dafür eine Seite: *Einstellungen → Geräte → <Wechselrichter> →
-**PV strings*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
-Eingangs, die PV-Gesamtleistung und die Temperatur.
+**PV-Strings*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
+Eingangs, die PV-Gesamtleistung und die Temperatur. Die Seite folgt der Sprache der Oberfläche:
+Deutsch und Englisch, andere Sprachen zeigen Englisch.
 
 - Braucht **Venus OS 3.70 oder neuer** (gui-v2). `install.sh` und `update.sh` richten es ein,
   und es wird bei jedem Start neu ausgewählt: Venus OS 3.70–3.8x und 3.90+ brauchen verschiedene

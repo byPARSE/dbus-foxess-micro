@@ -248,6 +248,56 @@ class GuiPluginTest(unittest.TestCase):
                     self.assertIn(f'"/Pv/{i}/{q}"', text)
             self.assertNotIn('"/Pv/4/', text)
 
+    def test_translations(self):
+        import re
+        import struct
+        used = set()
+        for name, spec in self.build.PLUGINS.items():
+            with open(os.path.join(ROOT, "gui-v2", "src", name, spec["page"]), encoding="utf-8") as fh:
+                used |= set(re.findall(r'qsTrId\("([^"]+)"\)', fh.read()))
+        used.add(self.build.TITLE)
+        for msg_id in used:
+            self.assertIn(msg_id, self.build.TRANSLATIONS)
+            self.assertEqual(set(self.build.TRANSLATIONS[msg_id]), {"en", "de"}, msg_id)
+
+        # look an id up the way QTranslator does: hash table -> message
+        def lookup(qm, msg_id):
+            pos, sections = 16, {}
+            while pos < len(qm):
+                tag, n = qm[pos], struct.unpack(">I", qm[pos + 1:pos + 5])[0]
+                sections[tag] = qm[pos + 5:pos + 5 + n]
+                pos += 5 + n
+            h = self.build._elf_hash(msg_id.encode())
+            table, msgs = sections[0x42], sections[0x69]
+            for i in range(0, len(table), 8):
+                hh, off = struct.unpack(">II", table[i:i + 8])
+                if hh != h:
+                    continue
+                tr, src = None, None
+                while msgs[off] != 1:
+                    tag, n = msgs[off], struct.unpack(">I", msgs[off + 1:off + 5])[0]
+                    data = msgs[off + 5:off + 5 + n]
+                    if tag == 3:
+                        tr = data.decode("utf-16-be")
+                    elif tag == 6:
+                        src = data.decode()
+                    off += 5 + n
+                if src == msg_id:
+                    return tr
+            return None
+
+        de = self.build.write_qm({k: v["de"] for k, v in self.build.TRANSLATIONS.items()}, "de")
+        self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "PV-Strings")
+        self.assertEqual(lookup(de, "foxessmicro_no_device"), "(kein Gerät)")
+        self.assertIsNone(lookup(de, "unknown"))
+
+        import json
+        for name in self.build.PLUGINS:
+            with open(os.path.join(ROOT, "gui-v2", name + ".json"), encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.assertEqual(data["translations"], [f"qrc:/{name}/{name}_en.qm", f"qrc:/{name}/{name}_de.qm"])
+            self.assertEqual(data["integrations"][0]["title"], "foxessmicro_pv_strings")
+
     def test_gui_plugin_sh_picks_one_plugin(self):
         import shutil
         import subprocess

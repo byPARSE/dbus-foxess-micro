@@ -12,13 +12,14 @@ PluginDevicePage {
 	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? serviceUid + path : "" }
 
-	title: "PV strings"
+	//% "PV strings"
+	title: qsTrId("foxessmicro_pv_strings")
 
 	PluginItemListView {
 		PluginListText {
 			id: processName
-			text: processName.dataItem.valid ? "No FoxESS string data for this device." : "Waiting for data..."
-			secondaryText: root.serviceUid.length > 0 ? root.serviceUid : "(no device)"
+			text: processName.dataItem.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
+			secondaryText: root.serviceUid.length > 0 ? root.serviceUid : qsTrId("foxessmicro_no_device")
 			dataItem.uid: root.serviceUid.length > 0 ? root.serviceUid + "/Mgmt/ProcessName" : ""
 			preferredVisible: !root.isFox
 		}

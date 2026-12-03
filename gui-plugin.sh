@@ -1,8 +1,8 @@
 #!/bin/sh
 # GUI plugin "PV strings" for gui-v2 (Venus OS 3.70+): shows the values of each
 # PV input under Settings -> Devices -> <inverter> -> PV strings.
-# GUI-Plugin "PV strings": zeigt die Werte jedes PV-Eingangs unter
-# Einstellungen -> Geraete -> <Wechselrichter> -> PV strings.
+# GUI-Plugin "PV-Strings": zeigt die Werte jedes PV-Eingangs unter
+# Einstellungen -> Geraete -> <Wechselrichter> -> PV-Strings.
 #
 #   sh gui-plugin.sh          enable the plugin that fits this Venus OS (also run at boot)
 #   sh gui-plugin.sh off      remove it and keep it off (also after reboot and updates)
@@ -68,7 +68,7 @@ enable() {
 	fi
 	[ "$(readlink "$APPS/enabled/$w" 2>/dev/null)" = "$APPS/available/$w" ] ||
 		ln -sfn "$APPS/available/$w" "$APPS/enabled/$w"
-	echo ">> $(m "GUI plugin $w enabled: Settings -> Devices -> <inverter> -> PV strings" "GUI-Plugin $w aktiv: Einstellungen -> Geraete -> <Wechselrichter> -> PV strings")"
+	echo ">> $(m "GUI plugin $w enabled: Settings -> Devices -> <inverter> -> PV strings" "GUI-Plugin $w aktiv: Einstellungen -> Geraete -> <Wechselrichter> -> PV-Strings")"
 }
 
 case "${1:-boot}" in

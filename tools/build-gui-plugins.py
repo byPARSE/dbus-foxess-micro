@@ -15,7 +15,10 @@ id 0xFFFF (Settings -> Devices -> <inverter>). The page only shows data for
 dbus-foxess-micro inverters.
 
 Needs Qt's rcc (qt6-base). Same output format as gui-v2's own
-tools/gui-v2-plugin-compiler.py, without lupdate/lrelease (no translations).
+tools/gui-v2-plugin-compiler.py. Instead of lupdate/lrelease (qt6-tools) the
+translations below are written as .qm files directly (write_qm); the pages use
+qsTrId() with these ids. gui-v2 loads <Plugin>_en.qm as fallback and the file of
+the GUI language, e.g. <Plugin>_de.qm.
 
     python3 tools/build-gui-plugins.py           # build
     python3 tools/build-gui-plugins.py --check   # are the JSON files up to date?
@@ -38,7 +41,17 @@ SRC = os.path.join(ROOT, "gui-v2", "src")
 OUT = os.path.join(ROOT, "gui-v2")
 
 PRODUCT_ID = "0xFFFF"          # foxess/victron.py PRODUCT_ID
-TITLE = "PV strings"
+TITLE = "foxessmicro_pv_strings"   # translation id: list entry on the device page
+
+# id -> {language: text}. "en" is required: gui-v2 shows the bare id without it.
+TRANSLATIONS = {
+    "foxessmicro_pv_strings": {"en": "PV strings", "de": "PV-Strings"},
+    "foxessmicro_no_data": {"en": "No FoxESS string data for this device.",
+                            "de": "Keine FoxESS-String-Daten für dieses Gerät."},
+    "foxessmicro_waiting": {"en": "Waiting for data...", "de": "Warte auf Daten..."},
+    "foxessmicro_no_device": {"en": "(no device)", "de": "(kein Gerät)"},
+}
+LANGUAGES = ("en", "de")
 PLUGIN_VERSION = "1.0"     # raise when the pages change
 
 PLUGINS = {
@@ -69,12 +82,52 @@ def source_files(name: str) -> list[str]:
     return sorted(f for f in os.listdir(d) if f.endswith((".qml", ".svg", ".png")))
 
 
+def _elf_hash(data: bytes) -> int:
+    """Hash of QTranslator's lookup table (qtranslator.cpp elfHash)."""
+    h = 0
+    for c in data:
+        h = ((h << 4) + c) & 0xFFFFFFFF
+        g = h & 0xF0000000
+        if g:
+            h ^= g >> 24
+        h &= ~g & 0xFFFFFFFF
+    return h or 1
+
+
+def write_qm(texts: dict[str, str], language: str) -> bytes:
+    """Id-based Qt .qm file (as lrelease -idbased writes it) for qsTrId(id).
+
+    qsTrId() looks up an empty context and the id as source text, so each message
+    only needs its translation and source text.
+    """
+    import struct
+
+    msgs = bytearray()
+    hashes = []
+    for msg_id, text in sorted(texts.items()):
+        src = msg_id.encode("utf-8")
+        tr = text.encode("utf-16-be")
+        hashes.append((_elf_hash(src), len(msgs)))
+        msgs += b"\x03" + struct.pack(">I", len(tr)) + tr       # Tag_Translation
+        msgs += b"\x06" + struct.pack(">I", len(src)) + src     # Tag_SourceText
+        msgs += b"\x01"                                         # Tag_End
+    hashes.sort()
+    table = b"".join(struct.pack(">II", h, o) for h, o in hashes)
+    lang = language.encode()
+    out = bytes([0x3C, 0xB8, 0x64, 0x18, 0xCA, 0xEF, 0x9C, 0x95, 0xCD, 0x21, 0x1C, 0xBF, 0x60, 0xA1, 0xBD, 0xDD])
+    out += b"\xa7" + struct.pack(">I", len(lang)) + lang      # Language
+    out += b"\x42" + struct.pack(">I", len(table)) + table    # Hashes
+    out += b"\x69" + struct.pack(">I", len(msgs)) + bytes(msgs)  # Messages
+    return out
+
+
 def source_hash(name: str) -> str:
     h = hashlib.sha256()
     for f in source_files(name):
         h.update(f.encode() + b"\0")
         with open(os.path.join(SRC, name, f), "rb") as fh:
             h.update(fh.read())
+    h.update(json.dumps(TRANSLATIONS, sort_keys=True).encode())
     return h.hexdigest()
 
 
@@ -82,11 +135,19 @@ def build(name: str, spec: dict, rcc: str, version: str) -> dict:
     src = os.path.join(SRC, name)
     files = source_files(name)
     with tempfile.TemporaryDirectory() as tmp:
+        qm_files = []
+        for lang in LANGUAGES:
+            qm = f"{name}_{lang}.qm"
+            with open(os.path.join(tmp, qm), "wb") as fh:
+                fh.write(write_qm({k: v[lang] for k, v in TRANSLATIONS.items() if lang in v}, lang))
+            qm_files.append(qm)
         qrc = os.path.join(tmp, name + ".qrc")
         with open(qrc, "w", encoding="utf-8") as fh:
             fh.write(f'<RCC>\n<qresource prefix="/{name}">\n')
             for f in files:
                 fh.write(f'<file alias="{f}">{os.path.join(src, f)}</file>\n')
+            for qm in qm_files:
+                fh.write(f'<file alias="{qm}">{os.path.join(tmp, qm)}</file>\n')
             fh.write("</qresource>\n</RCC>\n")
         out = os.path.join(tmp, name + ".rcc")
         # zlib and format 3: readable by the Qt of every Venus OS with plugin support
@@ -103,7 +164,7 @@ def build(name: str, spec: dict, rcc: str, version: str) -> dict:
     if spec.get("requiredGuiPluginsVersion"):
         data["requiredGuiPluginsVersion"] = spec["requiredGuiPluginsVersion"]
     data.update({
-        "translations": [],
+        "translations": [f"qrc:/{name}/{name}_{lang}.qm" for lang in LANGUAGES],
         "integrations": [{
             "type": 2,
             "productId": PRODUCT_ID,

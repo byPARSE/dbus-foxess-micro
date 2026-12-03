@@ -60,7 +60,8 @@ Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 
 The Victron GUI shows no strings for PV inverters. A small **GUI plugin** adds a page for it:
 *Settings → Devices → <inverter> → **PV strings*** (at the bottom of the device page). It lists
-voltage, current and power of each input, the total PV power and the temperature.
+voltage, current and power of each input, the total PV power and the temperature. The page
+follows the GUI language: English and German; other languages show English.
 
 - Needs **Venus OS 3.70 or newer** (gui-v2). `install.sh` and `update.sh` set it up, and it is
   chosen again at every boot: Venus OS 3.70–3.8x and 3.90+ need different plugins, so it keeps

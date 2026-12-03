@@ -18,13 +18,14 @@ DeviceListPluginPage {
 
 	Component.onCompleted: console.info("FoxEssMicroV1: device", devUid, "process", processName.value)
 
-	title: "PV strings"
+	//% "PV strings"
+	title: qsTrId("foxessmicro_pv_strings")
 
 	GradientListView {
 		model: VisibleItemModel {
 			ListText {
-				text: processName.valid ? "No FoxESS string data for this device." : "Waiting for data..."
-				secondaryText: root.devUid.length > 0 ? root.devUid : "(no device)"
+				text: processName.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
+				secondaryText: root.devUid.length > 0 ? root.devUid : qsTrId("foxessmicro_no_device")
 				preferredVisible: !root.isFox
 			}
 
