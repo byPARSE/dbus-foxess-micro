@@ -13,8 +13,14 @@ PluginPage {
 	readonly property bool develop: channel.dataItem.valid && channel.dataItem.value === 1
 	readonly property bool hasAvailable: available.dataItem.valid && available.dataItem.value !== ""
 	readonly property bool busy: updState === 1 || updState === 2
+	// stable: a newer release; develop: another commit than the installed one (the service decides)
 	readonly property bool canInstall: running && hasAvailable && !busy
-			&& (develop || (isNewer.dataItem.valid && isNewer.dataItem.value === 1))
+			&& isNewer.dataItem.valid && isNewer.dataItem.value === 1
+
+	function withCommit(version, commitItem) {
+		const c = commitItem.dataItem
+		return "v" + version + (c.valid && c.value !== "" ? " (" + c.value + ")" : "")
+	}
 
 	function stateText(s) {
 		switch (s) {
@@ -26,7 +32,7 @@ PluginPage {
 		}
 		if (!root.hasAvailable) return "--"
 		if (isNewer.dataItem.valid && isNewer.dataItem.value === 1) return qsTrId("foxessmicro_state_update_available")
-		return root.develop ? qsTrId("foxessmicro_state_develop") : qsTrId("foxessmicro_state_up_to_date")
+		return qsTrId("foxessmicro_state_up_to_date")
 	}
 
 	//% "Software update"
@@ -43,7 +49,7 @@ PluginPage {
 			text: qsTrId("foxessmicro_installed")
 			dataItem.serviceType: "foxessmicro"
 			dataItem.path: "/Update/Installed"
-			secondaryText: dataItem.valid ? "v" + dataItem.value : "--"
+			secondaryText: dataItem.valid ? root.withCommit(dataItem.value, installedCommit) : "--"
 			preferredVisible: root.running
 		}
 
@@ -64,7 +70,7 @@ PluginPage {
 			text: qsTrId("foxessmicro_available")
 			dataItem.serviceType: "foxessmicro"
 			dataItem.path: "/Update/Available"
-			secondaryText: root.hasAvailable ? "v" + dataItem.value : "--"
+			secondaryText: root.hasAvailable ? root.withCommit(dataItem.value, availableCommit) : "--"
 			preferredVisible: root.running
 		}
 
@@ -99,7 +105,7 @@ PluginPage {
 
 		PluginListButton {
 			text: root.develop ? qsTrId("foxessmicro_install_develop") : qsTrId("foxessmicro_install_update")
-			secondaryText: "v" + available.dataItem.value
+			secondaryText: root.withCommit(available.dataItem.value, availableCommit)
 			caption: root.develop ? qsTrId("foxessmicro_develop_warning") : qsTrId("foxessmicro_install_hint")
 			writeAccessLevel: PluginAccessLevel.Installer
 			preferredVisible: root.canInstall
@@ -111,6 +117,18 @@ PluginPage {
 			id: channel
 			dataItem.serviceType: "foxessmicro"
 			dataItem.path: "/Update/Channel"
+			preferredVisible: false
+		}
+		PluginListText {
+			id: availableCommit
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/AvailableCommit"
+			preferredVisible: false
+		}
+		PluginListText {
+			id: installedCommit
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/InstalledCommit"
 			preferredVisible: false
 		}
 		PluginListText {

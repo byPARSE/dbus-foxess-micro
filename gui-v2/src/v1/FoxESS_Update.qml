@@ -14,8 +14,12 @@ Page {
 	readonly property bool develop: channel.valid && channel.value === 1
 	readonly property bool hasAvailable: available.valid && available.value !== ""
 	readonly property bool busy: updState === 1 || updState === 2
-	readonly property bool canInstall: running && hasAvailable && !busy
-			&& (develop || (isNewer.valid && isNewer.value === 1))
+	// stable: a newer release; develop: another commit than the installed one (the service decides)
+	readonly property bool canInstall: running && hasAvailable && !busy && isNewer.valid && isNewer.value === 1
+
+	function withCommit(version, commit) {
+		return "v" + version + (commit.valid && commit.value !== "" ? " (" + commit.value + ")" : "")
+	}
 
 	function stateText(s) {
 		switch (s) {
@@ -27,7 +31,7 @@ Page {
 		}
 		if (!root.hasAvailable) return "--"
 		if (isNewer.valid && isNewer.value === 1) return qsTrId("foxessmicro_state_update_available")
-		return root.develop ? qsTrId("foxessmicro_state_develop") : qsTrId("foxessmicro_state_up_to_date")
+		return qsTrId("foxessmicro_state_up_to_date")
 	}
 
 	//% "Software update"
@@ -36,6 +40,8 @@ Page {
 	VeQuickItem { id: installed; uid: root.svc + "/Update/Installed" }
 	VeQuickItem { id: channel; uid: root.svc + "/Update/Channel" }
 	VeQuickItem { id: available; uid: root.svc + "/Update/Available" }
+	VeQuickItem { id: availableCommit; uid: root.svc + "/Update/AvailableCommit" }
+	VeQuickItem { id: installedCommit; uid: root.svc + "/Update/InstalledCommit" }
 	VeQuickItem { id: isNewer; uid: root.svc + "/Update/IsNewer" }
 	VeQuickItem { id: lastCheck; uid: root.svc + "/Update/LastCheck" }
 	VeQuickItem { id: stateItem; uid: root.svc + "/Update/State" }
@@ -52,7 +58,7 @@ Page {
 
 			ListText {
 				text: qsTrId("foxessmicro_installed")
-				secondaryText: installed.valid ? "v" + installed.value : "--"
+				secondaryText: installed.valid ? root.withCommit(installed.value, installedCommit) : "--"
 				preferredVisible: root.running
 			}
 
@@ -69,7 +75,7 @@ Page {
 
 			ListText {
 				text: qsTrId("foxessmicro_available")
-				secondaryText: root.hasAvailable ? "v" + available.value : "--"
+				secondaryText: root.hasAvailable ? root.withCommit(available.value, availableCommit) : "--"
 				preferredVisible: root.running
 			}
 
@@ -98,7 +104,7 @@ Page {
 
 			ListButton {
 				text: root.develop ? qsTrId("foxessmicro_install_develop") : qsTrId("foxessmicro_install_update")
-				secondaryText: "v" + available.value
+				secondaryText: root.withCommit(available.value, availableCommit)
 				caption: root.develop ? qsTrId("foxessmicro_develop_warning") : qsTrId("foxessmicro_install_hint")
 				writeAccessLevel: VenusOS.User_AccessType_Installer
 				preferredVisible: root.canInstall

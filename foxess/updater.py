@@ -8,7 +8,10 @@ session: update.sh restarts this service, so it must not be our child.
     /Update/Installed   installed version
     /Update/Channel     0 = stable, 1 = develop (from /Settings/FoxEssMicro/UpdateChannel)
     /Update/Available   version on GitHub for the channel, "" = unknown
-    /Update/IsNewer     1 if Available is newer than Installed
+    /Update/AvailableCommit  develop: short commit of the branch on GitHub
+    /Update/InstalledCommit  develop: short commit installed from the GUI ("" = unknown)
+    /Update/IsNewer     1 if there is something to install: stable: a newer version,
+                        develop: another commit than the installed one
     /Update/LastCheck   unix time of the last successful check, 0 = never
     /Update/State       see STATE_*
     /Update/Message     last line of the update log, or the error of the check
@@ -77,6 +80,18 @@ def fetch_version(channel: str, timeout: int = 20) -> str:
     return version
 
 
+def fetch_commit(channel: str, timeout: int = 20) -> str:
+    """Commit id of a branch head (GitHub API, plain answer with the 'sha' media type)."""
+    url = os.environ.get("FOX_UPDATE_COMMIT_URL", f"https://api.github.com/repos/{REPO}/commits/{{branch}}")
+    url = url.replace("{branch}", channel)
+    out = subprocess.run(["wget", "-qO-", "-T", str(timeout), "--header", "Accept: application/vnd.github.sha", url],
+                         capture_output=True, text=True, timeout=timeout + 10)
+    sha = out.stdout.strip()
+    if out.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise RuntimeError(f"wget exit {out.returncode}: {out.stderr.strip()[:200] or sha[:50] or 'no answer'}")
+    return sha
+
+
 def update_args(channel: str) -> list[str]:
     # develop has no version per commit: always reinstall (-f)
     return ["--develop", "-f"] if channel == "develop" else []
@@ -87,7 +102,7 @@ class UpdateCore:
 
     def __init__(self, publish, installed: str = __version__, state_dir: str = STATE_DIR,
                  update_sh: str = os.path.join(HERE, "update.sh"), fetch=fetch_version,
-                 in_main=None, run_async: bool = True) -> None:
+                 fetch_commit=fetch_commit, in_main=None, run_async: bool = True) -> None:
         self.publish = publish            # publish(path, value), main thread only
         self.in_main = in_main or (lambda fn: fn())   # run fn in the main thread (GLib.idle_add)
         self.run_async = run_async
@@ -95,13 +110,17 @@ class UpdateCore:
         self.state_dir = state_dir
         self.update_sh = update_sh
         self.fetch = fetch
+        self.fetch_commit = fetch_commit
         self.channel = "stable"
         self.available = ""
+        self.available_commit = ""
+        self.installed_commit = self._read_installed_commit()
         self.state = STATE_IDLE
         self.result = None                # (state, message) of the last update, kept on the page
         self._lock = threading.Lock()
         self._checking = False
         publish("/Update/Installed", installed)
+        publish("/Update/InstalledCommit", self.installed_commit[:7])
 
     # ---------------------------------------------------------------- paths
     def _file(self, name: str) -> str:
@@ -113,10 +132,26 @@ class UpdateCore:
         if message is not None:
             self.publish("/Update/Message", message)
 
-    def _set_available(self, version: str) -> None:
+    def _read_installed_commit(self) -> str:
+        """Commit installed from the GUI on develop; only valid for the installed version."""
+        try:
+            with open(self._file("installed_commit")) as fh:
+                version, sha = fh.read().split()[:2]
+        except (OSError, ValueError):
+            return ""
+        return sha if version == self.installed else ""
+
+    def update_available(self) -> bool:
+        if self.channel == "develop":
+            return bool(self.available_commit) and self.available_commit != self.installed_commit
+        return is_newer(self.available, self.installed)
+
+    def _set_available(self, version: str, commit: str = "") -> None:
         self.available = version
+        self.available_commit = commit
         self.publish("/Update/Available", version)
-        self.publish("/Update/IsNewer", 1 if is_newer(version, self.installed) else 0)
+        self.publish("/Update/AvailableCommit", commit[:7])
+        self.publish("/Update/IsNewer", 1 if self.update_available() else 0)
 
     # ---------------------------------------------------------------- channel
     def set_channel(self, value) -> None:
@@ -144,10 +179,13 @@ class UpdateCore:
 
         def work() -> None:
             try:
-                version, error = self.fetch(channel), None
+                version = self.fetch(channel)
+                # develop keeps its version number: compare commits instead
+                commit = self.fetch_commit(channel) if channel == "develop" else ""
+                error = None
             except Exception as exc:  # noqa: BLE001 - shown in the GUI and the log
-                version, error = "", str(exc)
-            self.in_main(lambda: self._checked(channel, version, error))
+                version, commit, error = "", "", str(exc)
+            self.in_main(lambda: self._checked(channel, version, error, commit))
 
         if self.run_async:
             threading.Thread(target=work, name="update-check", daemon=True).start()
@@ -155,7 +193,7 @@ class UpdateCore:
             work()
         return True
 
-    def _checked(self, channel: str, version: str, error: str | None) -> bool:
+    def _checked(self, channel: str, version: str, error: str | None, commit: str = "") -> bool:
         with self._lock:
             self._checking = False
         if self.state == STATE_UPDATING:
@@ -167,9 +205,9 @@ class UpdateCore:
             log.warning(t("upd.check_failed", channel=channel, error=error))
             self._set(STATE_CHECK_FAILED, error)
             return False
-        self._set_available(version)
+        self._set_available(version, commit)
         self.publish("/Update/LastCheck", int(time.time()))
-        newer = is_newer(version, self.installed)
+        newer = self.update_available()
         if newer:
             log.info(t("upd.available", version=version, channel=channel, installed=self.installed))
         # keep "Update failed" visible (the install button stays), and "Updated" until
@@ -184,7 +222,7 @@ class UpdateCore:
     def install(self) -> bool:
         if self.state in (STATE_UPDATING, STATE_CHECKING):
             return False
-        if self.channel == "stable" and not is_newer(self.available, self.installed):
+        if not self.update_available():
             return False
         os.makedirs(self.state_dir, exist_ok=True)
         self.result = None
@@ -194,7 +232,7 @@ class UpdateCore:
             except FileNotFoundError:
                 pass
         with open(self._file("running"), "w") as fh:
-            fh.write(f"{int(time.time())} {self.channel} {self.available}\n")
+            fh.write(f"{int(time.time())} {self.channel} {self.available} {self.available_commit or '-'}\n")
         args = update_args(self.channel)
         log.info(t("upd.start", channel=self.channel, version=self.available or "?"))
         # own session: update.sh stops and restarts this process
@@ -245,9 +283,29 @@ class UpdateCore:
                 return False
             self._set(STATE_UPDATING, self.last_log_line() or t("upd.running"))
             return True
+        try:
+            with open(running) as fh:
+                _, channel, _, commit = (fh.read().split() + ["", "", "", ""])[:4]
+        except OSError:
+            channel, commit = "", ""
         os.unlink(running)
+        if code == "0":
+            self._remember_commit(commit if channel == "develop" and commit != "-" else "")
         self._show_result(code=code)
         return False
+
+    def _remember_commit(self, commit: str) -> None:
+        path = self._file("installed_commit")
+        if commit:
+            with open(path, "w") as fh:
+                fh.write(f"{self.installed} {commit}\n")
+        else:
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        self.installed_commit = commit
+        self.publish("/Update/InstalledCommit", commit[:7])
 
     def _show_result(self, code: str | None = None, keep: bool = False) -> None:
         if code is None:
@@ -292,7 +350,8 @@ class UpdateService:
         svc.add_path("/Mgmt/ProcessVersion", __version__)
         svc.add_path("/Mgmt/Connection", "GitHub " + REPO)
         svc.add_path("/DeviceInstance", 0)   # MQTT topic N/<id>/foxessmicro/0/...
-        for path, value in (("/Update/Installed", __version__), ("/Update/Channel", 0), ("/Update/Available", ""),
+        for path, value in (("/Update/Installed", __version__), ("/Update/InstalledCommit", ""),
+                            ("/Update/Channel", 0), ("/Update/Available", ""), ("/Update/AvailableCommit", ""),
                             ("/Update/IsNewer", 0), ("/Update/LastCheck", 0), ("/Update/State", STATE_IDLE),
                             ("/Update/Message", "")):
             svc.add_path(path, value)

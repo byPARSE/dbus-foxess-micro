@@ -368,7 +368,12 @@ class UpdateCoreTest(unittest.TestCase):
         import shutil
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def core(self, installed="0.7.1", remote="0.8.0", update_sh=None):
+    SHA1 = "1" * 40
+    SHA2 = "2" * 40
+
+    def core(self, installed="0.7.1", remote="0.8.0", update_sh=None, commit=None):
+        self.commit = commit or self.SHA1
+
         def fetch(channel):
             self.fetched.append(channel)
             if isinstance(remote, Exception):
@@ -376,7 +381,37 @@ class UpdateCoreTest(unittest.TestCase):
             return remote
         return self.updater.UpdateCore(lambda p, v: self.values.__setitem__(p, v), installed=installed,
                                        state_dir=self.tmp, update_sh=update_sh or "/nonexistent",
-                                       fetch=fetch, run_async=False)
+                                       fetch=fetch, fetch_commit=lambda ch: self.commit, run_async=False)
+
+    def wait_result(self, c):
+        import time
+        for _ in range(50):
+            if not c.poll_result():
+                return
+            time.sleep(0.1)
+
+    def test_develop_offers_only_new_commits(self):
+        script = os.path.join(self.tmp, "fake-update.sh")
+        with open(script, "w") as fh:
+            fh.write('echo ">> v0.8.0-dev laeuft. Update erfolgreich (v0.8.0-dev -> v0.8.0-dev)."\n')
+        c = self.core(installed="0.8.0-dev", remote="0.8.0-dev", update_sh=script)
+        c.set_channel(1)
+        c.check()                                   # installed commit unknown: offer it
+        self.assertEqual(self.values["/Update/IsNewer"], 1)
+        self.assertEqual(self.values["/Update/AvailableCommit"], self.SHA1[:7])
+        self.assertTrue(c.install())
+        c2 = self.core(installed="0.8.0-dev", remote="0.8.0-dev", update_sh=script)
+        c2.set_channel(1)
+        self.wait_result(c2)
+        self.assertEqual(self.values["/Update/InstalledCommit"], self.SHA1[:7])
+        self.assertEqual(self.values["/Update/IsNewer"], 0)   # same commit: no button
+        self.assertFalse(c2.install())
+        self.commit = self.SHA2                     # new commit on develop
+        c2.check()
+        self.assertEqual(self.values["/Update/IsNewer"], 1)
+        # the record belongs to the installed version only
+        c3 = self.core(installed="0.9.0", remote="0.8.0-dev")
+        self.assertEqual(c3.installed_commit, "")
 
     def test_versions(self):
         u = self.updater
@@ -428,14 +463,12 @@ class UpdateCoreTest(unittest.TestCase):
         c.check()
         self.assertTrue(c.install())
         self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATING)
+        c.set_channel(0)   # as after switching back to stable
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "running")))
         # a new process (after the restart) picks the result up
         self.values.clear()
         c2 = self.core(installed="0.8.0", update_sh=script)   # the new version after the restart
-        for _ in range(50):
-            if not c2.poll_result():
-                break
-            time.sleep(0.1)
+        self.wait_result(c2)
         self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATED)
         self.assertEqual(self.values["/Update/Message"], "v0.8.0 laeuft. Update erfolgreich (v0.7.1 -> v0.8.0).")
         with open(os.path.join(self.tmp, "log")) as fh:
