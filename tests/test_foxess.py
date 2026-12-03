@@ -450,14 +450,15 @@ class UpdateCoreTest(unittest.TestCase):
         u = self.updater
         self.assertTrue(u.is_prerelease("0.8.0-dev"))
         self.assertFalse(u.is_prerelease("0.8.0"))
-        # develop installed, stable is the matching release or an older one: offer the switch
-        for remote in ("0.8.0", "0.7.1"):
+        # develop installed: the matching release is an update, an older one (>= 0.8.0) the way back
+        for installed, remote, newer, switch in (("0.8.0-dev", "0.8.0", 1, 0), ("0.9.0-dev", "0.8.0", 1, 1),
+                                                 ("0.8.0-dev", "0.7.1", 0, 0)):   # 0.7.1: no update page
             self.values.clear()
-            c = self.core(installed="0.8.0-dev", remote=remote)
+            c = self.core(installed=installed, remote=remote)
             c.set_channel(0)
             c.check()
-            self.assertEqual(self.values["/Update/IsNewer"], 1, remote)
-            self.assertEqual(self.values["/Update/IsSwitch"], 0 if remote == "0.8.0" else 1, remote)
+            self.assertEqual(self.values["/Update/IsNewer"], newer, (installed, remote))
+            self.assertEqual(self.values["/Update/IsSwitch"], switch, (installed, remote))
         # a release installed: an older stable is never offered
         c = self.core(installed="0.8.0", remote="0.7.1")
         c.set_channel(0)

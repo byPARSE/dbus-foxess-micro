@@ -43,6 +43,9 @@ CHECK_INTERVAL = 24 * 3600        # automatic check once a day
 RESULT_POLL = 5                   # s, while an update runs
 UPDATE_TIMEOUT = 15 * 60          # s, then the update counts as failed
 RESULT_SHOWN = 24 * 3600          # s, how long "Updated" / "Update failed" stays on the page
+# first release with this update page: never offer a way back to an older one from the GUI
+# (it would leave the user without the page; update.sh vX.Y.Z still can)
+MIN_GUI_RELEASE = (0, 8, 0)
 
 STATE_IDLE = 0
 STATE_CHECKING = 1
@@ -156,7 +159,9 @@ class UpdateCore:
 
     def is_switch(self) -> bool:
         """Stable while a development version is installed: offer the release, even if older."""
-        return (self.channel == "stable" and is_prerelease(self.installed) and bool(parse_version(self.available))
+        target = parse_version(self.available)
+        return (self.channel == "stable" and is_prerelease(self.installed) and bool(target)
+                and target[:3] >= MIN_GUI_RELEASE
                 and self.available != self.installed and not is_newer(self.available, self.installed))
 
     def _set_available(self, version: str, commit: str = "") -> None:
