@@ -1,7 +1,7 @@
 // FoxESS micro inverter: values of each PV input (string).
-// For gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x). Uses gui-v2's internal
-// types (the only way on these versions). From gui-v2 v1.4 on, the plugin
-// FoxEssMicro (Victron.GuiPlugins) is used instead.
+// For gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), gui-v2's internal types
+// (the only way there). gui-v2/src/v2 is the same for v1.4.3+ (Victron.GuiPlugins).
+
 import QtQuick
 import Victron.VenusOS
 
@@ -16,13 +16,22 @@ DeviceListPluginPage {
 	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? devUid + path : "" }
 
-	Component.onCompleted: console.info("FoxEssMicroV1: device", devUid, "process", processName.value)
+	Component.onCompleted: console.info("FoxESS plugin: device", devUid, "process", processName.value)
 
 	//% "PV strings"
 	title: qsTrId("foxessmicro_pv_strings")
 
 	GradientListView {
 		model: VisibleItemModel {
+			ListNavigation {
+				text: qsTrId("foxessmicro_update_title")
+				secondaryText: updIsNewer.valid && updIsNewer.value === 1
+						? qsTrId("foxessmicro_update_available_short").arg(updAvailable.value)
+						: (updInstalled.valid ? "v" + updInstalled.value : "")
+				preferredVisible: root.isFox && updInstalled.valid
+				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Update.qml", {})
+			}
+
 			ListText {
 				text: processName.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
 				secondaryText: root.devUid.length > 0 ? root.devUid : qsTrId("foxessmicro_no_device")
@@ -81,6 +90,10 @@ DeviceListPluginPage {
 		}
 	}
 
+	readonly property string updSvc: BackendConnection.serviceUidForType("foxessmicro")
+	VeQuickItem { id: updInstalled; uid: root.updSvc + "/Update/Installed" }
+	VeQuickItem { id: updAvailable; uid: root.updSvc + "/Update/Available" }
+	VeQuickItem { id: updIsNewer; uid: root.updSvc + "/Update/IsNewer" }
 	VeQuickItem { id: processName; uid: root.devUid.length > 0 ? root.devUid + "/Mgmt/ProcessName" : "" }
 	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/0/V") }
 	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/0/I") }

@@ -9,14 +9,16 @@
 #   sh gui-plugin.sh on       enable it again
 #   sh gui-plugin.sh status   show what is installed
 #
-# gui-v2 changed its plugin API: Venus OS 3.70-3.8x needs FoxEssMicroV1,
-# 3.90+ needs FoxEssMicro. Exactly one of them is enabled, chosen from
-# /opt/victronenergy/version, so after a firmware update the next boot switches.
+# The plugin "FoxESS" also has the page Settings -> Integrations -> UI plugins ->
+# FoxESS (software update). gui-v2 changed its plugin API: Venus OS 3.70-3.8x
+# needs variant v1, 3.90+ variant v2 (gui-v2/v1, gui-v2/v2). The variant is chosen
+# from /opt/victronenergy/version, so after a firmware update the next boot switches.
 DIR=${FOX_DIR:-/data/dbus-foxess-micro}               # Testhook
 APPS=${FOX_APPS:-/data/apps}                       # Testhook
 VERSION_FILE=${FOX_VENUS_VERSION:-/opt/victronenergy/version}   # Testhook
 OFF="$DIR/gui-v2/off"
-PLUGINS="FoxEssMicroV1 FoxEssMicro"
+NAME=FoxESS
+OLD_NAMES="FoxEssMicroV1 FoxEssMicro"   # names up to v0.7.1
 # Language for messages: [GLOBAL] language=en|de in config.ini (default en)
 FOX_L=$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*\([a-zA-Z]*\).*/\1/p' "$DIR/config.ini" 2>/dev/null | head -n 1)
 [ -n "$FOXESS_LANG" ] && FOX_L="$FOXESS_LANG"
@@ -28,20 +30,26 @@ venus_version() {
 	sed -n '1s/^v\{0,1\}\([0-9][0-9]*\)\.\([0-9][0-9]\).*/\1\2/p' "$VERSION_FILE" 2>/dev/null
 }
 
-# Plugin for this Venus OS, empty if it has no gui-v2 plugin support
+# Plugin variant for this Venus OS, empty if it has no gui-v2 plugin support
 wanted() {
 	v=$(venus_version)
 	[ -n "$v" ] || return 0
-	if [ "$v" -ge 390 ]; then echo FoxEssMicro
-	elif [ "$v" -ge 370 ]; then echo FoxEssMicroV1
+	if [ "$v" -ge 390 ]; then echo v2
+	elif [ "$v" -ge 370 ]; then echo v1
 	fi
 }
 
-remove_all() {
-	for p in $PLUGINS; do
+remove_old() {
+	for p in $OLD_NAMES; do
 		rm -f "$APPS/enabled/$p"
 		rm -rf "$APPS/available/$p"
 	done
+}
+
+remove_all() {
+	remove_old
+	rm -f "$APPS/enabled/$NAME"
+	rm -rf "$APPS/available/$NAME"
 }
 
 enable() {
@@ -51,24 +59,21 @@ enable() {
 		echo ">> $(m "GUI plugin: needs Venus OS 3.70 or newer (found:" "GUI-Plugin: braucht Venus OS 3.70 oder neuer (gefunden:") $(head -n 1 "$VERSION_FILE" 2>/dev/null || echo ?))"
 		return 0
 	fi
-	if [ ! -f "$DIR/gui-v2/$w.json" ]; then
-		echo "$(m "GUI plugin: file missing:" "GUI-Plugin: Datei fehlt:") $DIR/gui-v2/$w.json" >&2
+	src="$DIR/gui-v2/$w/$NAME.json"
+	dst="$APPS/available/$NAME/gui-v2/$NAME.json"
+	if [ ! -f "$src" ]; then
+		echo "$(m "GUI plugin: file missing:" "GUI-Plugin: Datei fehlt:") $src" >&2
 		return 1
 	fi
-	for p in $PLUGINS; do
-		[ "$p" = "$w" ] && continue
-		rm -f "$APPS/enabled/$p"
-		rm -rf "$APPS/available/$p"
-	done
-	mkdir -p "$APPS/available/$w/gui-v2" "$APPS/enabled"
+	remove_old
+	mkdir -p "$APPS/available/$NAME/gui-v2" "$APPS/enabled"
 	# copy only when changed: gui-v2 reloads its plugins on every change
-	if [ "$(sha256sum < "$DIR/gui-v2/$w.json")" != "$( { sha256sum < "$APPS/available/$w/gui-v2/$w.json"; } 2>/dev/null)" ]; then
-		cp "$DIR/gui-v2/$w.json" "$APPS/available/$w/gui-v2/$w.json.tmp" &&
-			mv "$APPS/available/$w/gui-v2/$w.json.tmp" "$APPS/available/$w/gui-v2/$w.json"
+	if [ "$(sha256sum < "$src")" != "$( { sha256sum < "$dst"; } 2>/dev/null)" ]; then
+		cp "$src" "$dst.tmp" && mv "$dst.tmp" "$dst"
 	fi
-	[ "$(readlink "$APPS/enabled/$w" 2>/dev/null)" = "$APPS/available/$w" ] ||
-		ln -sfn "$APPS/available/$w" "$APPS/enabled/$w"
-	echo ">> $(m "GUI plugin $w enabled: Settings -> Devices -> <inverter> -> PV strings" "GUI-Plugin $w aktiv: Einstellungen -> Geraete -> <Wechselrichter> -> PV-Strings")"
+	[ "$(readlink "$APPS/enabled/$NAME" 2>/dev/null)" = "$APPS/available/$NAME" ] ||
+		ln -sfn "$APPS/available/$NAME" "$APPS/enabled/$NAME"
+	echo ">> $(m "GUI plugin $NAME ($w) enabled: Settings -> Devices -> <inverter> -> PV strings, Settings -> Integrations -> UI plugins -> FoxESS" "GUI-Plugin $NAME ($w) aktiv: Einstellungen -> Geraete -> <Wechselrichter> -> PV-Strings, Einstellungen -> Integrationen -> UI-Plugins -> FoxESS")"
 }
 
 case "${1:-boot}" in
@@ -85,9 +90,9 @@ case "${1:-boot}" in
 	remove)   # used by uninstall.sh: remove, but do not remember "off"
 		remove_all ;;
 	status)
-		echo "Venus OS: $(head -n 1 "$VERSION_FILE" 2>/dev/null || echo ?) -> $(m "plugin" "Plugin"): $(wanted || true)"
+		echo "Venus OS: $(head -n 1 "$VERSION_FILE" 2>/dev/null || echo ?) -> $(m "plugin" "Plugin"): $NAME $(wanted || true)"
 		[ -f "$OFF" ] && echo "$(m "switched off (gui-plugin.sh off)" "ausgeschaltet (gui-plugin.sh off)")"
-		for p in $PLUGINS; do
+		for p in $NAME $OLD_NAMES; do
 			[ -e "$APPS/enabled/$p" ] && echo "$(m "enabled:" "aktiv:") $APPS/enabled/$p -> $(readlink "$APPS/enabled/$p")"
 		done
 		exit 0 ;;

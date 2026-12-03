@@ -5,14 +5,16 @@ A gui-v2 plugin is a JSON file with the QML pages packed as a base64 Qt resource
 (rcc). GX devices have no Qt tools, so the built JSON files are part of the
 repository and install.sh only copies them.
 
-Two plugins, because gui-v2 changed its plugin API:
+One plugin "FoxESS" in two variants, because gui-v2 changed its plugin API
+(gui-plugin.sh installs the one that fits the Venus OS):
 
-- FoxEssMicroV1: gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), internal types
-- FoxEssMicro:   gui-v2 v1.4.3+ (Venus OS 3.90+), stable API Victron.GuiPlugins
+- v1: gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), internal types
+- v2: gui-v2 v1.4.3+ (Venus OS 3.90+), stable API Victron.GuiPlugins
 
 Both add the page "PV strings" to the device page of every device with product
-id 0xFFFF (Settings -> Devices -> <inverter>). The page only shows data for
-dbus-foxess-micro inverters.
+id 0xFFFF (Settings -> Devices -> <inverter>; it only shows data for
+dbus-foxess-micro inverters) and the page "Software update" under Settings ->
+Integrations -> UI plugins -> FoxESS.
 
 Needs Qt's rcc (qt6-base). Same output format as gui-v2's own
 tools/gui-v2-plugin-compiler.py. Instead of lupdate/lrelease (qt6-tools) the
@@ -39,6 +41,7 @@ import tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "gui-v2", "src")
 OUT = os.path.join(ROOT, "gui-v2")
+NAME = "FoxESS"   # shown under Settings -> Integrations -> UI plugins; = app directory name
 
 PRODUCT_ID = "0xFFFF"          # foxess/victron.py PRODUCT_ID
 TITLE = "foxessmicro_pv_strings"   # translation id: list entry on the device page
@@ -50,23 +53,58 @@ TRANSLATIONS = {
                             "de": "Keine FoxESS-String-Daten für dieses Gerät."},
     "foxessmicro_waiting": {"en": "Waiting for data...", "de": "Warte auf Daten..."},
     "foxessmicro_no_device": {"en": "(no device)", "de": "(kein Gerät)"},
+    "foxessmicro_update_title": {"en": "Software update", "de": "Software-Update"},
+    "foxessmicro_update_available_short": {"en": "v%1 available", "de": "v%1 verfügbar"},
+    "foxessmicro_not_running": {"en": "The dbus-foxess-micro service is not running.",
+                                "de": "Der Dienst dbus-foxess-micro läuft nicht."},
+    "foxessmicro_installed": {"en": "Installed", "de": "Installiert"},
+    "foxessmicro_channel": {"en": "Update channel", "de": "Update-Kanal"},
+    "foxessmicro_channel_stable": {"en": "Stable (releases)", "de": "Stable (Releases)"},
+    "foxessmicro_channel_develop": {"en": "Develop (untested)", "de": "Develop (ungetestet)"},
+    "foxessmicro_available": {"en": "Available", "de": "Verfügbar"},
+    "foxessmicro_last_check": {"en": "Last check", "de": "Zuletzt geprüft"},
+    "foxessmicro_state_checking": {"en": "Checking...", "de": "Prüfe..."},
+    "foxessmicro_state_updating": {"en": "Updating...", "de": "Update läuft..."},
+    "foxessmicro_state_updated": {"en": "Updated", "de": "Aktualisiert"},
+    "foxessmicro_state_update_failed": {"en": "Update failed", "de": "Update fehlgeschlagen"},
+    "foxessmicro_state_check_failed": {"en": "Check failed", "de": "Prüfung fehlgeschlagen"},
+    "foxessmicro_state_update_available": {"en": "Update available", "de": "Update verfügbar"},
+    "foxessmicro_state_up_to_date": {"en": "Up to date", "de": "Aktuell"},
+    "foxessmicro_state_develop": {"en": "Develop version available", "de": "Develop-Version verfügbar"},
+    "foxessmicro_check_now": {"en": "Check for updates", "de": "Nach Updates suchen"},
+    "foxessmicro_check": {"en": "Check", "de": "Prüfen"},
+    "foxessmicro_install_update": {"en": "Install update", "de": "Update installieren"},
+    "foxessmicro_install_develop": {"en": "Install develop version", "de": "Develop-Version installieren"},
+    "foxessmicro_install_hint": {
+        "en": "The service restarts. If the new version does not start, the old one is restored.",
+        "de": "Der Dienst startet neu. Startet die neue Version nicht, wird die alte wiederhergestellt."},
+    "foxessmicro_develop_warning": {
+        "en": "Untested development state, for testing only. Back to releases: choose Stable and install.",
+        "de": "Ungetesteter Entwicklungsstand, nur zum Testen. Zurück zu Releases: Stable wählen und installieren."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.0"     # raise when the pages change
+PLUGIN_VERSION = "1.1"     # raise when the pages change
 
+# variant -> gui-v2 versions; the pages have the same file names in both
+PAGE = "FoxESS_PvStrings.qml"       # device sub-page
+SETTINGS_PAGE = "FoxESS_Update.qml"  # Settings -> Integrations -> UI plugins -> FoxESS
 PLUGINS = {
-    "FoxEssMicroV1": {
-        "page": "FoxEssMicroV1_PvStrings.qml",
+    "v1": {
+        "page": PAGE,
         "minRequiredVersion": "v1.2.14",
         "maxRequiredVersion": "v1.3.999",
     },
-    "FoxEssMicro": {
-        "page": "FoxEssMicro_PvStrings.qml",
+    "v2": {
+        "page": PAGE,
         "minRequiredVersion": "v1.4.3",
         "maxRequiredVersion": "",
         "requiredGuiPluginsVersion": "1.0",
     },
 }
+
+
+def json_path(variant: str) -> str:
+    return os.path.join(OUT, variant, NAME + ".json")
 
 
 def find_rcc() -> str:
@@ -131,32 +169,32 @@ def source_hash(name: str) -> str:
     return h.hexdigest()
 
 
-def build(name: str, spec: dict, rcc: str, version: str) -> dict:
-    src = os.path.join(SRC, name)
-    files = source_files(name)
+def build(variant: str, spec: dict, rcc: str, version: str) -> dict:
+    src = os.path.join(SRC, variant)
+    files = source_files(variant)
     with tempfile.TemporaryDirectory() as tmp:
         qm_files = []
         for lang in LANGUAGES:
-            qm = f"{name}_{lang}.qm"
+            qm = f"{NAME}_{lang}.qm"   # gui-v2 loads :/<name>/<name>_<lang>.qm
             with open(os.path.join(tmp, qm), "wb") as fh:
                 fh.write(write_qm({k: v[lang] for k, v in TRANSLATIONS.items() if lang in v}, lang))
             qm_files.append(qm)
-        qrc = os.path.join(tmp, name + ".qrc")
+        qrc = os.path.join(tmp, NAME + ".qrc")
         with open(qrc, "w", encoding="utf-8") as fh:
-            fh.write(f'<RCC>\n<qresource prefix="/{name}">\n')
+            fh.write(f'<RCC>\n<qresource prefix="/{NAME}">\n')
             for f in files:
                 fh.write(f'<file alias="{f}">{os.path.join(src, f)}</file>\n')
             for qm in qm_files:
                 fh.write(f'<file alias="{qm}">{os.path.join(tmp, qm)}</file>\n')
             fh.write("</qresource>\n</RCC>\n")
-        out = os.path.join(tmp, name + ".rcc")
+        out = os.path.join(tmp, NAME + ".rcc")
         # zlib and format 3: readable by the Qt of every Venus OS with plugin support
         subprocess.run([rcc, "-binary", "--compress-algo", "zlib", "--format-version", "3", "-o", out, qrc], check=True)
         with open(out, "rb") as fh:
             resource = base64.b64encode(fh.read()).decode()
 
     data = {
-        "name": name,
+        "name": NAME,
         "version": version,
         "minRequiredVersion": spec["minRequiredVersion"],
         "maxRequiredVersion": spec["maxRequiredVersion"],
@@ -164,36 +202,33 @@ def build(name: str, spec: dict, rcc: str, version: str) -> dict:
     if spec.get("requiredGuiPluginsVersion"):
         data["requiredGuiPluginsVersion"] = spec["requiredGuiPluginsVersion"]
     data.update({
-        "translations": [f"qrc:/{name}/{name}_{lang}.qm" for lang in LANGUAGES],
-        "integrations": [{
-            "type": 2,
-            "productId": PRODUCT_ID,
-            "url": f"qrc:/{name}/{spec['page']}",
-            "title": TITLE,
-        }],
+        "translations": [f"qrc:/{NAME}/{NAME}_{lang}.qm" for lang in LANGUAGES],
+        "integrations": [
+            {"type": 1, "url": f"qrc:/{NAME}/{SETTINGS_PAGE}"},
+            {"type": 2, "productId": PRODUCT_ID, "url": f"qrc:/{NAME}/{spec['page']}", "title": TITLE},
+        ],
         "resource": resource,
         # not read by gui-v2: lets --check / the tests see stale JSON files
-        "sourceSha256": source_hash(name),
+        "sourceSha256": source_hash(variant),
     })
     return data
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--check", action="store_true", help="only check that gui-v2/*.json match the sources")
+    ap.add_argument("--check", action="store_true", help="only check that gui-v2/*/FoxESS.json match the sources")
     args = ap.parse_args()
 
     if args.check:
         stale = []
-        for name in PLUGINS:
-            path = os.path.join(OUT, name + ".json")
+        for variant in PLUGINS:
             try:
-                with open(path, encoding="utf-8") as fh:
+                with open(json_path(variant), encoding="utf-8") as fh:
                     have = json.load(fh).get("sourceSha256")
             except (OSError, ValueError):
                 have = None
-            if have != source_hash(name):
-                stale.append(name)
+            if have != source_hash(variant):
+                stale.append(variant)
         if stale:
             print("stale, run tools/build-gui-plugins.py:", ", ".join(stale))
             return 1
@@ -201,13 +236,14 @@ def main() -> int:
         return 0
 
     rcc = find_rcc()
-    for name, spec in PLUGINS.items():
-        data = build(name, spec, rcc, PLUGIN_VERSION)
-        path = os.path.join(OUT, name + ".json")
+    for variant, spec in PLUGINS.items():
+        data = build(variant, spec, rcc, PLUGIN_VERSION)
+        path = json_path(variant)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=4)
             fh.write("\n")
-        print(f"{path}: {len(data['resource'])} bytes resource")
+        print(f"{os.path.relpath(path, ROOT)}: {len(data['resource'])} bytes resource")
     return 0
 
 

@@ -67,9 +67,8 @@ Deutsch und Englisch, andere Sprachen zeigen Englisch.
 - Braucht **Venus OS 3.70 oder neuer** (gui-v2). `install.sh` und `update.sh` richten es ein,
   und es wird bei jedem Start neu ausgewählt: Venus OS 3.70–3.8x und 3.90+ brauchen verschiedene
   Plugins, so passt es auch nach einem Firmware-Update.
-- Victron sichert Plugins nur auf dem **GX-Display** zu (Ekrano, GX Touch). Getestet auf einem
-  Ekrano GX mit Venus OS 3.86. Ob die Seite auch in der Remote Console im Browser oder im VRM
-  erscheint, hängt von der Venus-OS-Version ab und ist noch nicht getestet.
+- Funktioniert auf dem GX-Display und in der **Remote Console im Browser** (getestet auf einem
+  Ekrano GX mit Venus OS 3.86 über die Remote Console im LAN).
 - Die Seite hängt an jedem Gerät mit der Produkt-ID `0xFFFF`, die auch andere Fremd-Treiber
   verwenden. Dort zeigt sie nur an, dass keine FoxESS-Daten vorliegen.
 
@@ -133,6 +132,24 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 `/data/rc.local`.
 
 ### Updates
+
+**Aus der Oberfläche (Remote Console oder GX-Display):** *Einstellungen → Integrationen →
+UI-Plugins → **FoxESS***, oder *PV-Strings → Software-Update*. Die Seite zeigt installierte und
+verfügbare Version und hat einen Knopf zum Installieren. Dort lässt sich auch der Update-Kanal
+wählen:
+
+| Kanal | Installiert |
+|---|---|
+| **Stable** (Standard) | das neueste Release, nur wenn es neuer ist als das installierte |
+| **Develop** | den Entwicklungsstand, immer (zum Testen; zurück: Stable wählen) |
+
+Kanal wählen und Installieren brauchen die Zugriffsstufe **Installer** (Benutzer- und
+Installateur-Passwort des GX-Geräts), Prüfen geht für alle. Der Dienst schaut einmal täglich auf
+GitHub nach (`update_check=0` in `config.ini` schaltet das ab). Installiert wird mit demselben
+`update.sh` wie unten, mit Sicherung, Prüfung und automatischem Zurückrollen; die Seite zeigt das
+Ergebnis. Der Dienst muss dafür laufen.
+
+**Von der Kommandozeile:**
 
 ```sh
 sh /data/dbus-foxess-micro/update.sh             # neueste stabile Version (Standard)
@@ -283,11 +300,11 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
 
-Die GUI-Plugins (`gui-v2/*.json`) werden aus den QML-Quellen in `gui-v2/src/` mit Qts `rcc`
+Die GUI-Plugins (`gui-v2/v1|v2/FoxESS.json`) werden aus den QML-Quellen in `gui-v2/src/` mit Qts `rcc`
 gebaut, weil GX-Geräte keine Qt-Werkzeuge haben. Nach einer Änderung an einer Seite:
 
 ```sh
-python3 tools/build-gui-plugins.py           # gui-v2/*.json neu bauen
+python3 tools/build-gui-plugins.py           # gui-v2/v1|v2/FoxESS.json neu bauen
 python3 tools/build-gui-plugins.py --check   # aktuell? (prüfen auch die Tests)
 ```
 

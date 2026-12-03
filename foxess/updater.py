@@ -1,0 +1,334 @@
+"""Update check and one-click update from the GUI.
+
+The service publishes com.victronenergy.foxessmicro with the installed and the
+available version. The GUI plugin shows them and writes /Update/Check or
+/Update/Install. The update itself is the normal update.sh, started in its own
+session: update.sh restarts this service, so it must not be our child.
+
+    /Update/Installed   installed version
+    /Update/Channel     0 = stable, 1 = develop (from /Settings/FoxEssMicro/UpdateChannel)
+    /Update/Available   version on GitHub for the channel, "" = unknown
+    /Update/IsNewer     1 if Available is newer than Installed
+    /Update/LastCheck   unix time of the last successful check, 0 = never
+    /Update/State       see STATE_*
+    /Update/Message     last line of the update log, or the error of the check
+    /Update/Check       write 1: check now
+    /Update/Install     write 1: install the version of the channel
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import subprocess
+import threading
+import time
+
+from . import __version__
+from .i18n import t
+
+log = logging.getLogger("foxess.update")
+
+SERVICE_NAME = "com.victronenergy.foxessmicro"
+SETTING_CHANNEL = "/Settings/FoxEssMicro/UpdateChannel"
+REPO = "byPARSE/dbus-foxess-micro"
+CHANNELS = ("stable", "develop")
+CHECK_INTERVAL = 24 * 3600        # automatic check once a day
+RESULT_POLL = 5                   # s, while an update runs
+UPDATE_TIMEOUT = 15 * 60          # s, then the update counts as failed
+
+STATE_IDLE = 0
+STATE_CHECKING = 1
+STATE_UPDATING = 2
+STATE_UPDATED = 3
+STATE_UPDATE_FAILED = 4
+STATE_CHECK_FAILED = 5
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# outside the program directory: update.sh replaces that one
+STATE_DIR = os.environ.get("FOX_UPDATE_STATE", HERE.rstrip("/") + ".update")
+
+
+def parse_version(text: str) -> tuple:
+    """'0.7.1' -> (0, 7, 1, 1); '0.8.0-dev' -> (0, 8, 0, 0): a pre-release sorts first."""
+    m = re.match(r"\s*v?(\d+)\.(\d+)(?:\.(\d+))?(\S*)", text or "")
+    if not m:
+        return ()
+    major, minor, patch, suffix = m.groups()
+    return (int(major), int(minor), int(patch or 0), 0 if suffix else 1)
+
+
+def is_newer(available: str, installed: str) -> bool:
+    a, i = parse_version(available), parse_version(installed)
+    return bool(a) and bool(i) and a > i
+
+
+def fetch_version(channel: str, timeout: int = 20) -> str:
+    """version.txt of a branch on GitHub (wget: always on Venus OS, uses its CA store)."""
+    url = os.environ.get("FOX_UPDATE_URL", f"https://raw.githubusercontent.com/{REPO}/{{branch}}/version.txt")
+    url = url.replace("{branch}", channel)
+    out = subprocess.run(["wget", "-qO-", "-T", str(timeout), url], capture_output=True, text=True,
+                         timeout=timeout + 10)
+    version = out.stdout.strip().splitlines()[0].strip() if out.stdout.strip() else ""
+    if out.returncode != 0 or not parse_version(version):
+        raise RuntimeError(f"wget exit {out.returncode}: {out.stderr.strip()[:200] or version[:50] or 'no answer'}")
+    return version
+
+
+def update_args(channel: str) -> list[str]:
+    # develop has no version per commit: always reinstall (-f)
+    return ["--develop", "-f"] if channel == "develop" else []
+
+
+class UpdateCore:
+    """State machine without dbus (tests use it directly)."""
+
+    def __init__(self, publish, installed: str = __version__, state_dir: str = STATE_DIR,
+                 update_sh: str = os.path.join(HERE, "update.sh"), fetch=fetch_version,
+                 in_main=None, run_async: bool = True) -> None:
+        self.publish = publish            # publish(path, value), main thread only
+        self.in_main = in_main or (lambda fn: fn())   # run fn in the main thread (GLib.idle_add)
+        self.run_async = run_async
+        self.installed = installed
+        self.state_dir = state_dir
+        self.update_sh = update_sh
+        self.fetch = fetch
+        self.channel = "stable"
+        self.available = ""
+        self.state = STATE_IDLE
+        self._lock = threading.Lock()
+        self._checking = False
+        publish("/Update/Installed", installed)
+
+    # ---------------------------------------------------------------- paths
+    def _file(self, name: str) -> str:
+        return os.path.join(self.state_dir, name)
+
+    def _set(self, state: int, message: str | None = None) -> None:
+        self.state = state
+        self.publish("/Update/State", state)
+        if message is not None:
+            self.publish("/Update/Message", message)
+
+    def _set_available(self, version: str) -> None:
+        self.available = version
+        self.publish("/Update/Available", version)
+        self.publish("/Update/IsNewer", 1 if is_newer(version, self.installed) else 0)
+
+    # ---------------------------------------------------------------- channel
+    def set_channel(self, value) -> None:
+        try:
+            channel = CHANNELS[int(value)]
+        except (TypeError, ValueError, IndexError):
+            channel = "stable"
+        changed = channel != self.channel
+        self.channel = channel
+        self.publish("/Update/Channel", CHANNELS.index(channel))
+        if changed:
+            self._set_available("")
+
+    # ---------------------------------------------------------------- check
+    def check(self) -> bool:
+        """Start a check of the channel's version on GitHub."""
+        if self.state == STATE_UPDATING:
+            return False
+        with self._lock:
+            if self._checking:
+                return False
+            self._checking = True
+        self._set(STATE_CHECKING)
+        channel = self.channel
+
+        def work() -> None:
+            try:
+                version, error = self.fetch(channel), None
+            except Exception as exc:  # noqa: BLE001 - shown in the GUI and the log
+                version, error = "", str(exc)
+            self.in_main(lambda: self._checked(channel, version, error))
+
+        if self.run_async:
+            threading.Thread(target=work, name="update-check", daemon=True).start()
+        else:
+            work()
+        return True
+
+    def _checked(self, channel: str, version: str, error: str | None) -> bool:
+        with self._lock:
+            self._checking = False
+        if self.state == STATE_UPDATING:
+            return False
+        if channel != self.channel:          # channel changed meanwhile: check again
+            self.check()
+            return False
+        if error:
+            log.warning(t("upd.check_failed", channel=channel, error=error))
+            self._set(STATE_CHECK_FAILED, error)
+            return False
+        self._set_available(version)
+        self.publish("/Update/LastCheck", int(time.time()))
+        if is_newer(version, self.installed):
+            log.info(t("upd.available", version=version, channel=channel, installed=self.installed))
+        self._set(STATE_IDLE, "")
+        return False
+
+    # ---------------------------------------------------------------- install
+    def install(self) -> bool:
+        if self.state in (STATE_UPDATING, STATE_CHECKING):
+            return False
+        if self.channel == "stable" and not is_newer(self.available, self.installed):
+            return False
+        os.makedirs(self.state_dir, exist_ok=True)
+        for name in ("result", "log"):
+            try:
+                os.unlink(self._file(name))
+            except FileNotFoundError:
+                pass
+        with open(self._file("running"), "w") as fh:
+            fh.write(f"{int(time.time())} {self.channel} {self.available}\n")
+        args = update_args(self.channel)
+        log.info(t("upd.start", channel=self.channel, version=self.available or "?"))
+        # own session: update.sh stops and restarts this process
+        subprocess.Popen(
+            ["sh", "-c", 'sh "$0" "$@" > "$FOX_UPD_LOG" 2>&1; echo $? > "$FOX_UPD_RESULT"', self.update_sh, *args],
+            env=dict(os.environ, FOX_UPD_LOG=self._file("log"), FOX_UPD_RESULT=self._file("result")),
+            cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True, close_fds=True,
+        )
+        self._set(STATE_UPDATING, t("upd.running"))
+        return True
+
+    def last_log_line(self) -> str:
+        try:
+            with open(self._file("log"), encoding="utf-8", errors="replace") as fh:
+                lines = [ln.strip() for ln in fh if ln.strip()]
+        except OSError:
+            return ""
+        errors = [ln for ln in lines if ln.startswith(("ERROR", "FEHLER"))]
+        return (errors or lines or [""])[-1].lstrip("> ").strip()
+
+    def poll_result(self) -> bool:
+        """Called on start and every RESULT_POLL s while an update runs. True = keep polling."""
+        running = self._file("running")
+        if not os.path.exists(running):
+            # show the outcome of the last update once more after a restart
+            if os.path.exists(self._file("result")) and self.state == STATE_IDLE:
+                self._show_result(keep=True)
+            return False
+        try:
+            with open(self._file("result")) as fh:
+                code = fh.read().strip()
+        except FileNotFoundError:
+            try:
+                with open(running) as fh:
+                    started = int(fh.read().split()[0])
+            except (OSError, ValueError, IndexError):
+                started = 0
+            if started and time.time() - started > UPDATE_TIMEOUT:
+                os.unlink(running)
+                self._set(STATE_UPDATE_FAILED, t("upd.timeout"))
+                return False
+            self._set(STATE_UPDATING, self.last_log_line() or t("upd.running"))
+            return True
+        os.unlink(running)
+        self._show_result(code=code)
+        return False
+
+    def _show_result(self, code: str | None = None, keep: bool = False) -> None:
+        if code is None:
+            try:
+                with open(self._file("result")) as fh:
+                    code = fh.read().strip()
+            except OSError:
+                return
+        message = self.last_log_line()
+        if code == "0":
+            self._set(STATE_UPDATED, message)
+            if not keep:
+                log.info(t("upd.done", message=message))
+        else:
+            self._set(STATE_UPDATE_FAILED, message)
+            if not keep:
+                log.warning(t("upd.failed", code=code, message=message))
+
+
+class UpdateService:
+    """dbus side: com.victronenergy.foxessmicro + the channel setting."""
+
+    def __init__(self, auto_check: bool = True) -> None:
+        from gi.repository import GLib
+        from vedbus import VeDbusService  # noqa: PLC0415
+
+        from .victron import _claim, _new_bus
+
+        self.GLib = GLib
+        bus = _new_bus()
+        try:
+            svc = VeDbusService(SERVICE_NAME, bus=bus, register=False)
+            late = True
+        except TypeError:
+            svc = _claim(lambda: VeDbusService(SERVICE_NAME, bus=bus), SERVICE_NAME, bus)
+            late = False
+        self.svc = svc
+        svc.add_path("/Mgmt/ProcessName", "dbus-foxess-micro")
+        svc.add_path("/Mgmt/ProcessVersion", __version__)
+        svc.add_path("/Mgmt/Connection", "GitHub " + REPO)
+        svc.add_path("/DeviceInstance", 0)   # MQTT topic N/<id>/foxessmicro/0/...
+        for path, value in (("/Update/Installed", __version__), ("/Update/Channel", 0), ("/Update/Available", ""),
+                            ("/Update/IsNewer", 0), ("/Update/LastCheck", 0), ("/Update/State", STATE_IDLE),
+                            ("/Update/Message", "")):
+            svc.add_path(path, value)
+        svc.add_path("/Update/Check", 0, writeable=True, onchangecallback=self._on_write)
+        svc.add_path("/Update/Install", 0, writeable=True, onchangecallback=self._on_write)
+        if late:
+            _claim(svc.register, SERVICE_NAME, bus)
+
+        self.core = UpdateCore(self._publish, in_main=self._in_main)
+        self.settings = None
+        try:
+            from settingsdevice import SettingsDevice  # noqa: PLC0415
+
+            self.settings = SettingsDevice(bus, {"channel": [SETTING_CHANNEL, 0, 0, 1]}, self._on_setting)
+            self.core.set_channel(self.settings["channel"])
+        except Exception as exc:  # noqa: BLE001 - without localsettings: stable only
+            log.warning("%s (%s)", t("upd.no_settings"), exc)
+            self.core.set_channel(0)
+
+        if self.core.poll_result():
+            GLib.timeout_add_seconds(RESULT_POLL, self.core.poll_result)
+        if auto_check:   # check() does nothing while an update runs
+            GLib.timeout_add_seconds(60, self._auto_check)                  # first check soon after start
+            GLib.timeout_add_seconds(CHECK_INTERVAL, self._auto_check_repeat)
+
+    def _publish(self, path: str, value) -> None:
+        self.svc[path] = value
+
+    def _in_main(self, fn) -> None:
+        self.GLib.idle_add(lambda: (fn(), False)[1])
+
+    def _auto_check(self) -> bool:
+        self.core.check()
+        return False
+
+    def _auto_check_repeat(self) -> bool:
+        self.core.check()
+        return True
+
+    def _on_setting(self, name, old, new) -> None:
+        if name == "channel":
+            self.core.set_channel(new)
+            self.core.check()
+
+    def _on_write(self, path: str, value) -> bool:
+        if value != 1:
+            return True
+        if path == "/Update/Check":
+            self.core.check()
+        elif path == "/Update/Install" and self.core.install():
+            self.GLib.timeout_add_seconds(RESULT_POLL, self.core.poll_result)
+        self.GLib.idle_add(self._reset, path)
+        return True
+
+    def _reset(self, path: str) -> bool:
+        self.svc[path] = 0
+        return False

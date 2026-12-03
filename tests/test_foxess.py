@@ -206,7 +206,7 @@ class ManagerNameTakenTest(unittest.TestCase):
 
 
 class GuiPluginTest(unittest.TestCase):
-    """The built gui-v2 plugins (gui-v2/*.json) and gui-plugin.sh."""
+    """The built gui-v2 plugin (gui-v2/v1|v2/FoxESS.json) and gui-plugin.sh."""
 
     def setUp(self):
         import importlib.util
@@ -214,47 +214,57 @@ class GuiPluginTest(unittest.TestCase):
         self.build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.build)
 
+    def page(self, variant, name):
+        with open(os.path.join(ROOT, "gui-v2", "src", variant, name), encoding="utf-8") as fh:
+            return fh.read()
+
     def test_json_up_to_date_and_valid(self):
         import base64
         import json
         from foxess.victron import PRODUCT_ID
-        for name, spec in self.build.PLUGINS.items():
-            with open(os.path.join(ROOT, "gui-v2", name + ".json"), encoding="utf-8") as fh:
+        for variant, spec in self.build.PLUGINS.items():
+            with open(self.build.json_path(variant), encoding="utf-8") as fh:
                 data = json.load(fh)
-            self.assertEqual(data["name"], name)
-            self.assertEqual(data["sourceSha256"], self.build.source_hash(name),
-                             f"{name}.json is stale: run tools/build-gui-plugins.py")
+            self.assertEqual(data["name"], "FoxESS")
+            self.assertEqual(data["sourceSha256"], self.build.source_hash(variant),
+                             f"{variant}/FoxESS.json is stale: run tools/build-gui-plugins.py")
             self.assertTrue(base64.b64decode(data["resource"]).startswith(b"qres"))
-            (integ,) = data["integrations"]
-            self.assertEqual(integ["type"], 2)
-            self.assertEqual(int(integ["productId"], 16), PRODUCT_ID)
-            self.assertEqual(integ["url"], f"qrc:/{name}/{spec['page']}")
-            self.assertTrue(os.path.isfile(os.path.join(ROOT, "gui-v2", "src", name, spec["page"])))
+            settings, devicelist = data["integrations"]
+            self.assertEqual(settings, {"type": 1, "url": "qrc:/FoxESS/FoxESS_Update.qml"})
+            self.assertEqual(devicelist["type"], 2)
+            self.assertEqual(int(devicelist["productId"], 16), PRODUCT_ID)
+            self.assertEqual(devicelist["url"], f"qrc:/FoxESS/{spec['page']}")
+            for f in (spec["page"], self.build.SETTINGS_PAGE):
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "gui-v2", "src", variant, f)))
 
     def test_api_per_variant(self):
-        def page(name):
-            spec = self.build.PLUGINS[name]
-            with open(os.path.join(ROOT, "gui-v2", "src", name, spec["page"]), encoding="utf-8") as fh:
-                return fh.read()
-        stable, legacy = page("FoxEssMicro"), page("FoxEssMicroV1")
-        # gui-v2 1.4+ refuses pages based on the internal Page type
-        self.assertIn("import Victron.GuiPlugins\n", stable)
-        self.assertNotIn("Victron.VenusOS", stable)
-        self.assertIn("PluginDevicePage {", stable)
-        self.assertIn("DeviceListPluginPage {", legacy)
-        for text in (stable, legacy):
+        for name in (self.build.PAGE, self.build.SETTINGS_PAGE):
+            stable, legacy = self.page("v2", name), self.page("v1", name)
+            # gui-v2 1.4+ refuses pages based on the internal Page type
+            self.assertIn("import Victron.GuiPlugins\n", stable)
+            self.assertNotIn("Victron.VenusOS", stable)
+            self.assertIn("import Victron.VenusOS\n", legacy)
+        self.assertIn("PluginDevicePage {", self.page("v2", self.build.PAGE))
+        self.assertIn("PluginPage {", self.page("v2", self.build.SETTINGS_PAGE))
+        self.assertIn("DeviceListPluginPage {", self.page("v1", self.build.PAGE))
+        for variant in ("v1", "v2"):
+            text = self.page(variant, self.build.PAGE)
             for i in range(4):                  # Victron numbering: PV1 = /Pv/0
                 for q in ("V", "I", "P"):
                     self.assertIn(f'"/Pv/{i}/{q}"', text)
             self.assertNotIn('"/Pv/4/', text)
+            upd = self.page(variant, self.build.SETTINGS_PAGE)
+            for path in ("/Update/Installed", "/Update/Available", "/Update/Check", "/Update/Install",
+                         "/Settings/FoxEssMicro/UpdateChannel"):
+                self.assertIn(path, upd)
 
     def test_translations(self):
         import re
         import struct
         used = set()
-        for name, spec in self.build.PLUGINS.items():
-            with open(os.path.join(ROOT, "gui-v2", "src", name, spec["page"]), encoding="utf-8") as fh:
-                used |= set(re.findall(r'qsTrId\("([^"]+)"\)', fh.read()))
+        for variant in self.build.PLUGINS:
+            for name in (self.build.PAGE, self.build.SETTINGS_PAGE):
+                used |= set(re.findall(r'qsTrId\("([^"]+)"\)', self.page(variant, name)))
         used.add(self.build.TITLE)
         for msg_id in used:
             self.assertIn(msg_id, self.build.TRANSLATIONS)
@@ -288,17 +298,17 @@ class GuiPluginTest(unittest.TestCase):
 
         de = self.build.write_qm({k: v["de"] for k, v in self.build.TRANSLATIONS.items()}, "de")
         self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "PV-Strings")
-        self.assertEqual(lookup(de, "foxessmicro_no_device"), "(kein Gerät)")
+        self.assertEqual(lookup(de, "foxessmicro_update_title"), "Software-Update")
         self.assertIsNone(lookup(de, "unknown"))
 
         import json
-        for name in self.build.PLUGINS:
-            with open(os.path.join(ROOT, "gui-v2", name + ".json"), encoding="utf-8") as fh:
+        for variant in self.build.PLUGINS:
+            with open(self.build.json_path(variant), encoding="utf-8") as fh:
                 data = json.load(fh)
-            self.assertEqual(data["translations"], [f"qrc:/{name}/{name}_en.qm", f"qrc:/{name}/{name}_de.qm"])
-            self.assertEqual(data["integrations"][0]["title"], "foxessmicro_pv_strings")
+            self.assertEqual(data["translations"], ["qrc:/FoxESS/FoxESS_en.qm", "qrc:/FoxESS/FoxESS_de.qm"])
+            self.assertEqual(data["integrations"][1]["title"], "foxessmicro_pv_strings")
 
-    def test_gui_plugin_sh_picks_one_plugin(self):
+    def test_gui_plugin_sh_picks_one_variant(self):
         import shutil
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
@@ -307,22 +317,143 @@ class GuiPluginTest(unittest.TestCase):
             ver = os.path.join(tmp, "version")
             apps = os.path.join(tmp, "apps")
             env = dict(os.environ, FOX_DIR=fox, FOX_APPS=apps, FOX_VENUS_VERSION=ver, FOXESS_LANG="en")
+            installed = os.path.join(apps, "available", "FoxESS", "gui-v2", "FoxESS.json")
 
             def run(*args):
                 subprocess.run(["sh", os.path.join(ROOT, "gui-plugin.sh"), *args], env=env, check=True, capture_output=True)
                 d = os.path.join(apps, "enabled")
                 return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
-            for version, want in (("v3.60", []), ("v3.70", ["FoxEssMicroV1"]), ("v3.86", ["FoxEssMicroV1"]),
-                                  ("v3.90~15", ["FoxEssMicro"]), ("v4.02", ["FoxEssMicro"])):
+            def variant():
+                with open(installed, "rb") as fh:
+                    data = fh.read()
+                for v in ("v1", "v2"):
+                    with open(os.path.join(ROOT, "gui-v2", v, "FoxESS.json"), "rb") as fh:
+                        if fh.read() == data:
+                            return v
+                return None
+
+            # leftovers of v0.7.1 are removed
+            for old in ("FoxEssMicroV1", "FoxEssMicro"):
+                os.makedirs(os.path.join(apps, "available", old, "gui-v2"))
+                os.makedirs(os.path.join(apps, "enabled"), exist_ok=True)
+                os.symlink(os.path.join(apps, "available", old), os.path.join(apps, "enabled", old))
+
+            for version, want, var in (("v3.60", [], None), ("v3.70", ["FoxESS"], "v1"), ("v3.86", ["FoxESS"], "v1"),
+                                       ("v3.90~15", ["FoxESS"], "v2"), ("v4.02", ["FoxESS"], "v2")):
                 with open(ver, "w") as fh:
                     fh.write(version + "\n20261203\n")
                 self.assertEqual(run(), want, version)
+                if var:
+                    self.assertEqual(variant(), var, version)
+            self.assertFalse(os.path.exists(os.path.join(apps, "available", "FoxEssMicroV1")))
             self.assertEqual(run("off"), [])
             self.assertEqual(run(), [])                     # stays off at boot
-            self.assertEqual(run("on"), ["FoxEssMicro"])
+            self.assertEqual(run("on"), ["FoxESS"])
             self.assertEqual(run("remove"), [])
             self.assertFalse(os.listdir(os.path.join(apps, "available")))
+
+
+class UpdateCoreTest(unittest.TestCase):
+    """foxess/updater.py without dbus."""
+
+    def setUp(self):
+        from foxess import updater
+        self.updater = updater
+        self.tmp = tempfile.mkdtemp()
+        self.values = {}
+        self.fetched = []
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def core(self, installed="0.7.1", remote="0.8.0", update_sh=None):
+        def fetch(channel):
+            self.fetched.append(channel)
+            if isinstance(remote, Exception):
+                raise remote
+            return remote
+        return self.updater.UpdateCore(lambda p, v: self.values.__setitem__(p, v), installed=installed,
+                                       state_dir=self.tmp, update_sh=update_sh or "/nonexistent",
+                                       fetch=fetch, run_async=False)
+
+    def test_versions(self):
+        u = self.updater
+        self.assertTrue(u.is_newer("0.8.0", "0.7.1"))
+        self.assertTrue(u.is_newer("0.7.10", "0.7.9"))
+        self.assertFalse(u.is_newer("0.7.1", "0.7.1"))
+        self.assertFalse(u.is_newer("0.7.0", "0.7.1"))
+        self.assertTrue(u.is_newer("0.8.0", "0.8.0-dev"))     # release after its pre-release
+        self.assertFalse(u.is_newer("0.8.0-dev", "0.8.0"))
+        self.assertFalse(u.is_newer("", "0.7.1"))
+        self.assertFalse(u.is_newer("garbage", "0.7.1"))
+        self.assertEqual(u.update_args("stable"), [])
+        self.assertEqual(u.update_args("develop"), ["--develop", "-f"])
+
+    def test_check_stable(self):
+        c = self.core()
+        c.set_channel(0)
+        c.check()
+        self.assertEqual(self.fetched, ["stable"])
+        self.assertEqual(self.values["/Update/Available"], "0.8.0")
+        self.assertEqual(self.values["/Update/IsNewer"], 1)
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_IDLE)
+        self.assertGreater(self.values["/Update/LastCheck"], 0)
+
+    def test_check_develop_and_failure(self):
+        c = self.core(remote=RuntimeError("wget exit 4"))
+        c.set_channel(1)
+        self.assertEqual(self.values["/Update/Channel"], 1)
+        with self.assertLogs("foxess.update", "WARNING"):
+            c.check()
+        self.assertEqual(self.fetched, ["develop"])
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_CHECK_FAILED)
+        self.assertIn("wget exit 4", self.values["/Update/Message"])
+
+    def test_install_only_when_newer_on_stable(self):
+        c = self.core(remote="0.7.1")
+        c.set_channel(0)
+        c.check()
+        self.assertFalse(c.install())          # nothing newer on stable
+
+    def test_install_runs_update_sh_and_reports_after_restart(self):
+        import time
+        script = os.path.join(self.tmp, "fake-update.sh")
+        with open(script, "w") as fh:
+            fh.write('echo ">> v0.8.0 laeuft. Update erfolgreich (args: $*)."\nexit 0\n')
+        c = self.core(update_sh=script)
+        c.set_channel(1)
+        c.check()
+        self.assertTrue(c.install())
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATING)
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "running")))
+        # a new process (after the restart) picks the result up
+        self.values.clear()
+        c2 = self.core(update_sh=script)
+        for _ in range(50):
+            if not c2.poll_result():
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATED)
+        self.assertIn("--develop -f", self.values["/Update/Message"])
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "running")))
+
+    def test_failed_update_shows_error_line(self):
+        import time
+        script = os.path.join(self.tmp, "fake-update.sh")
+        with open(script, "w") as fh:
+            fh.write('echo ">> lade"\necho "FEHLER: Archiv defekt." >&2\nexit 1\n')
+        c = self.core(update_sh=script)
+        c.set_channel(0)
+        c.check()
+        self.assertTrue(c.install())
+        for _ in range(50):
+            if not c.poll_result():
+                break
+            time.sleep(0.1)
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATE_FAILED)
+        self.assertEqual(self.values["/Update/Message"], "FEHLER: Archiv defekt.")
 
 
 if __name__ == "__main__":

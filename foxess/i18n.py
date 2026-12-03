@@ -12,6 +12,19 @@ LANGUAGES = ("en", "de")
 _lang = os.environ.get("FOXESS_LANG", "en") if os.environ.get("FOXESS_LANG") in LANGUAGES else "en"
 
 MESSAGES: dict[str, tuple[str, str]] = {
+    # --- update (GUI) -------------------------------------------------------
+    "upd.available": ("Update available: v{version} ({channel}), installed: v{installed}",
+                      "Update verfuegbar: v{version} ({channel}), installiert: v{installed}"),
+    "upd.check_failed": ("Update check ({channel}) failed: {error}", "Update-Pruefung ({channel}) fehlgeschlagen: {error}"),
+    "upd.start": ("Starting update from the GUI: {channel} v{version}", "Starte Update aus der Oberflaeche: {channel} v{version}"),
+    "upd.running": ("Update running...", "Update laeuft..."),
+    "upd.timeout": ("Update did not finish within 15 minutes", "Update nicht innerhalb von 15 Minuten fertig"),
+    "upd.done": ("Update finished: {message}", "Update fertig: {message}"),
+    "upd.failed": ("Update failed (exit {code}): {message}", "Update fehlgeschlagen (Exit {code}): {message}"),
+    "upd.no_settings": ("Update channel setting not available, using stable",
+                        "Einstellung Update-Kanal nicht verfuegbar, nehme stable"),
+    "upd.service_failed": ("Update service not available: {error}", "Update-Dienst nicht verfuegbar: {error}"),
+    "cfg.bool": ("[{section}] '{key}' must be 0 or 1, got '{raw}'", "[{section}] '{key}' muss 0 oder 1 sein, ist '{raw}'"),
     # --- config -------------------------------------------------------------
     "cfg.missing": ("[{section}] '{key}' is missing", "[{section}] '{key}' fehlt"),
     "cfg.not_number": ("[{section}] '{key}' must be a number, got '{raw}'",

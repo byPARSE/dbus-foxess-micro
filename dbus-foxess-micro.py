@@ -224,6 +224,14 @@ def main() -> int:
             return True
 
         GLib.timeout_add_seconds(CONFLICT_RECHECK, recheck_conflicts)
+
+        # Update check and one-click update from the GUI; never fatal for the inverters
+        try:
+            from foxess.updater import UpdateService
+
+            updater = UpdateService(auto_check=cfg.update_check)  # noqa: F841 - keeps the dbus service alive
+        except Exception as exc:  # noqa: BLE001
+            log.warning(t("upd.service_failed", error=exc), exc_info=True)
     try:  # PyGObject >= 3.52
         from gi.repository import GLibUnix
         signal_add = GLibUnix.signal_add

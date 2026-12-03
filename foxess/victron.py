@@ -66,6 +66,8 @@ def used_device_instances(exclude_prefix: str = OWN_PREFIX) -> dict[int, list[st
         for name in names:
             if not name.startswith("com.victronenergy.") or name.startswith(exclude_prefix):
                 continue
+            if name == "com.victronenergy.foxessmicro":   # our own update service (instance 0)
+                continue
             try:
                 obj = bus.get_object(name, "/DeviceInstance", introspect=False)
                 value = obj.GetValue(dbus_interface="com.victronenergy.BusItem", timeout=2)

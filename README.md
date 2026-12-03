@@ -66,9 +66,8 @@ follows the GUI language: English and German; other languages show English.
 - Needs **Venus OS 3.70 or newer** (gui-v2). `install.sh` and `update.sh` set it up, and it is
   chosen again at every boot: Venus OS 3.70–3.8x and 3.90+ need different plugins, so it keeps
   fitting after a firmware update.
-- Victron only guarantees plugins on the **GX display** (Ekrano, GX Touch). Tested on an Ekrano
-  GX with Venus OS 3.86. Whether the page also shows in the Remote Console in the browser or in
-  VRM depends on the Venus OS version and is not tested yet.
+- Works on the GX display and in the **Remote Console in the browser** (tested on an Ekrano GX
+  with Venus OS 3.86 via the Remote Console in the LAN).
 - The page sits at every device with product id `0xFFFF`, which other third-party drivers use
   too. For those it only says that there is no FoxESS data.
 
@@ -129,6 +128,23 @@ belongs to which version.
 The service lives in `/data`, so it survives firmware updates. It is started via `/data/rc.local`.
 
 ### Updates
+
+**From the GUI (Remote Console or GX display):** *Settings → Integrations → UI plugins →
+**FoxESS***, or *PV strings → Software update*. The page shows the installed and the available
+version and has a button to install it. The update channel can be chosen there:
+
+| Channel | Installs |
+|---|---|
+| **Stable** (default) | the latest release, only when it is newer than the installed one |
+| **Develop** | the development state, always (for testing; back: choose Stable) |
+
+Choosing the channel and installing need the access level **Installer** (user and installer
+password of the GX device); checking works for everyone. The service checks GitHub once a day
+(`update_check=0` in `config.ini` turns that off). The installation is the same `update.sh` as
+below, with backup, check and automatic rollback; the page shows the result. Needs a running
+service.
+
+**From the command line:**
 
 ```sh
 sh /data/dbus-foxess-micro/update.sh             # latest stable version (default)
@@ -278,11 +294,11 @@ To test with dbus locally: clone velib_python into `ext/velib_python` and start
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...`.
 `FOXESS_LANG=de` overrides the language for a single run.
 
-The GUI plugins (`gui-v2/*.json`) are built from the QML sources in `gui-v2/src/` with Qt's
+The GUI plugins (`gui-v2/v1|v2/FoxESS.json`) are built from the QML sources in `gui-v2/src/` with Qt's
 `rcc`, because GX devices have no Qt tools. After changing a page:
 
 ```sh
-python3 tools/build-gui-plugins.py           # rebuild gui-v2/*.json
+python3 tools/build-gui-plugins.py           # rebuild gui-v2/v1|v2/FoxESS.json
 python3 tools/build-gui-plugins.py --check   # are they up to date? (the tests check this too)
 ```
 

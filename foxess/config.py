@@ -40,6 +40,7 @@ class Config:
     language: str = "en"
     certfile: str = "cert/foxess-cert.pem"
     keyfile: str = "cert/foxess-key.pem"
+    update_check: bool = True
     inverters: list[InverterConfig] = field(default_factory=list)
 
     def by_serial(self) -> dict[str, InverterConfig]:
@@ -59,6 +60,18 @@ def _int(section: configparser.SectionProxy, key: str, lo: int, hi: int, default
     if not lo <= value <= hi:
         raise ConfigError(t("cfg.range", section=section.name, key=key, lo=lo, hi=hi, value=value))
     return value
+
+
+def _bool(section: configparser.SectionProxy, key: str, default: bool) -> bool:
+    raw = section.get(key, fallback=None)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "yes", "true", "on"):
+        return True
+    if value in ("0", "no", "false", "off"):
+        return False
+    raise ConfigError(t("cfg.bool", section=section.name, key=key, raw=raw.strip()))
 
 
 def load(path: str) -> Config:
@@ -120,5 +133,6 @@ def load(path: str) -> Config:
         language=language,
         certfile=g.get("certfile", "cert/foxess-cert.pem").strip(),
         keyfile=g.get("keyfile", "cert/foxess-key.pem").strip(),
+        update_check=_bool(g, "update_check", True),
         inverters=inverters,
     )

@@ -16,6 +16,15 @@ PluginDevicePage {
 	title: qsTrId("foxessmicro_pv_strings")
 
 	PluginItemListView {
+		PluginListNavigation {
+			text: qsTrId("foxessmicro_update_title")
+			secondaryText: updIsNewer.dataItem.valid && updIsNewer.dataItem.value === 1
+					? qsTrId("foxessmicro_update_available_short").arg(updAvailable.dataItem.value)
+					: (updInstalled.dataItem.valid ? "v" + updInstalled.dataItem.value : "")
+			pageUrl: Qt.resolvedUrl("FoxESS_Update.qml")
+			preferredVisible: root.isFox && updInstalled.dataItem.valid
+		}
+
 		PluginListText {
 			id: processName
 			text: processName.dataItem.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
@@ -127,6 +136,26 @@ PluginDevicePage {
 			text: PluginWords.temperature
 			dataItem.uid: root.pathUid("/Temperature")
 			preferredVisible: root.isFox && dataItem.valid
+		}
+
+		// update service values, not shown
+		PluginListText {
+			id: updInstalled
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/Installed"
+			preferredVisible: false
+		}
+		PluginListText {
+			id: updAvailable
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/Available"
+			preferredVisible: false
+		}
+		PluginListText {
+			id: updIsNewer
+			dataItem.serviceType: "foxessmicro"
+			dataItem.path: "/Update/IsNewer"
+			preferredVisible: false
 		}
 	}
 }
