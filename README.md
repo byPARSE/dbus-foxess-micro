@@ -65,8 +65,9 @@ voltage, current and power of each input, the total PV power and the temperature
 - Needs **Venus OS 3.70 or newer** (gui-v2). `install.sh` and `update.sh` set it up, and it is
   chosen again at every boot: Venus OS 3.70–3.8x and 3.90+ need different plugins, so it keeps
   fitting after a firmware update.
-- Victron only guarantees plugins on the **GX display** (Ekrano, GX Touch). Whether the page also
-  shows in the Remote Console in the browser or in VRM depends on the Venus OS version.
+- Victron only guarantees plugins on the **GX display** (Ekrano, GX Touch). Tested on an Ekrano
+  GX with Venus OS 3.86. Whether the page also shows in the Remote Console in the browser or in
+  VRM depends on the Venus OS version and is not tested yet.
 - The page sits at every device with product id `0xFFFF`, which other third-party drivers use
   too. For those it only says that there is no FoxESS data.
 
@@ -84,7 +85,7 @@ The GX device's VRM logger sends the **voltage and power of each input** (`/Pv/0
 of a PV inverter to VRM, but not the current. VRM has no ready-made widget for them, but you
 can build one in the portal: **Advanced → custom widget**, then choose the FoxESS PV inverter
 and its tracker values (up to 6 per widget, e.g. one widget for the power of all inputs and
-one for the voltages). *Not yet confirmed in VRM: feedback welcome.*
+one for the voltages). Tested with an Ekrano GX (Venus OS 3.86).
 
 ## Installation
 

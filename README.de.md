@@ -66,8 +66,9 @@ Eingangs, die PV-Gesamtleistung und die Temperatur.
 - Braucht **Venus OS 3.70 oder neuer** (gui-v2). `install.sh` und `update.sh` richten es ein,
   und es wird bei jedem Start neu ausgewählt: Venus OS 3.70–3.8x und 3.90+ brauchen verschiedene
   Plugins, so passt es auch nach einem Firmware-Update.
-- Victron sichert Plugins nur auf dem **GX-Display** zu (Ekrano, GX Touch). Ob die Seite auch in
-  der Remote Console im Browser oder im VRM erscheint, hängt von der Venus-OS-Version ab.
+- Victron sichert Plugins nur auf dem **GX-Display** zu (Ekrano, GX Touch). Getestet auf einem
+  Ekrano GX mit Venus OS 3.86. Ob die Seite auch in der Remote Console im Browser oder im VRM
+  erscheint, hängt von der Venus-OS-Version ab und ist noch nicht getestet.
 - Die Seite hängt an jedem Gerät mit der Produkt-ID `0xFFFF`, die auch andere Fremd-Treiber
   verwenden. Dort zeigt sie nur an, dass keine FoxESS-Daten vorliegen.
 
@@ -86,7 +87,7 @@ Der VRM-Logger des GX-Geräts schickt **Spannung und Leistung jedes Eingangs** (
 nicht, man kann sich aber eins im Portal anlegen: **Erweitert (Advanced) → benutzerdefiniertes
 Widget**, dann den FoxESS-PV-Wechselrichter und seine Tracker-Werte wählen (bis zu 6 pro
 Widget, z. B. ein Widget für die Leistung aller Eingänge und eins für die Spannungen).
-*Im VRM noch nicht bestätigt: Rückmeldungen willkommen.*
+Getestet mit einem Ekrano GX (Venus OS 3.86).
 
 ## Installation
 
