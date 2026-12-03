@@ -182,9 +182,11 @@ class PvInverterService:
 
         # Not part of the Victron pvinverter standard, but readable via
         # dbus / MQTT / Node-RED: per MPPT input values and temperature.
+        # Inputs PV1..PV4 are /Pv/0../Pv/3, as Victron numbers trackers: vrmlogger
+        # sends /Pv/0..3/V and /P of a pvinverter to VRM (custom widgets).
         svc.add_path("/Temperature", None, gettextcallback=_C)
         svc.add_path("/Pv/Power", None, gettextcallback=_W)
-        for i in range(1, strings + 1):
+        for i in range(strings):
             svc.add_path(f"/Pv/{i}/V", None, gettextcallback=_V)
             svc.add_path(f"/Pv/{i}/I", None, gettextcallback=_A)
             svc.add_path(f"/Pv/{i}/P", None, gettextcallback=_W)
@@ -229,8 +231,8 @@ class PvInverterService:
                     s[f"/Ac/{ph}/Energy/Forward"] = None
             s["/Temperature"] = tel.temperature
             s["/Pv/Power"] = tel.pv_power
-            for i in range(1, self.strings + 1):
-                st = tel.strings[i - 1] if i <= len(tel.strings) else None
+            for i in range(self.strings):
+                st = tel.strings[i] if i < len(tel.strings) else None
                 s[f"/Pv/{i}/V"] = st.voltage if st else None
                 s[f"/Pv/{i}/I"] = st.current if st else None
                 s[f"/Pv/{i}/P"] = st.power if st else None
@@ -247,9 +249,10 @@ class PvInverterService:
                 s[f"/Ac/{ph}/Power"] = 0
                 s[f"/Ac/{ph}/Current"] = 0
             s["/Pv/Power"] = 0
-            for i in range(1, self.strings + 1):
-                s[f"/Pv/{i}/P"] = 0
-                s[f"/Pv/{i}/I"] = 0
+            for i in range(self.strings):
+                if s[f"/Pv/{i}/V"] is not None:   # only inputs the inverter has
+                    s[f"/Pv/{i}/P"] = 0
+                    s[f"/Pv/{i}/I"] = 0
 
 
 class PrintService:

@@ -40,6 +40,29 @@ PluginDevicePage {
 				PluginQuantityLabel {
 					id: pv1V
 					unit: PluginUnit.Volt_DC
+					dataItem.uid: root.pathUid("/Pv/0/V")
+				}
+				PluginQuantityLabel {
+					unit: PluginUnit.Amp
+					dataItem.uid: root.pathUid("/Pv/0/I")
+				}
+				PluginQuantityLabel {
+					unit: PluginUnit.Watt
+					dataItem.uid: root.pathUid("/Pv/0/P")
+				}
+			}
+		}
+
+		PluginListSetting {
+			text: "PV 2"
+			preferredVisible: root.isFox && pv2V.dataItem.valid
+
+			Row {
+				spacing: 24
+
+				PluginQuantityLabel {
+					id: pv2V
+					unit: PluginUnit.Volt_DC
 					dataItem.uid: root.pathUid("/Pv/1/V")
 				}
 				PluginQuantityLabel {
@@ -54,14 +77,14 @@ PluginDevicePage {
 		}
 
 		PluginListSetting {
-			text: "PV 2"
-			preferredVisible: root.isFox && pv2V.dataItem.valid
+			text: "PV 3"
+			preferredVisible: root.isFox && pv3V.dataItem.valid
 
 			Row {
 				spacing: 24
 
 				PluginQuantityLabel {
-					id: pv2V
+					id: pv3V
 					unit: PluginUnit.Volt_DC
 					dataItem.uid: root.pathUid("/Pv/2/V")
 				}
@@ -77,14 +100,14 @@ PluginDevicePage {
 		}
 
 		PluginListSetting {
-			text: "PV 3"
-			preferredVisible: root.isFox && pv3V.dataItem.valid
+			text: "PV 4"
+			preferredVisible: root.isFox && pv4V.dataItem.valid
 
 			Row {
 				spacing: 24
 
 				PluginQuantityLabel {
-					id: pv3V
+					id: pv4V
 					unit: PluginUnit.Volt_DC
 					dataItem.uid: root.pathUid("/Pv/3/V")
 				}
@@ -95,29 +118,6 @@ PluginDevicePage {
 				PluginQuantityLabel {
 					unit: PluginUnit.Watt
 					dataItem.uid: root.pathUid("/Pv/3/P")
-				}
-			}
-		}
-
-		PluginListSetting {
-			text: "PV 4"
-			preferredVisible: root.isFox && pv4V.dataItem.valid
-
-			Row {
-				spacing: 24
-
-				PluginQuantityLabel {
-					id: pv4V
-					unit: PluginUnit.Volt_DC
-					dataItem.uid: root.pathUid("/Pv/4/V")
-				}
-				PluginQuantityLabel {
-					unit: PluginUnit.Amp
-					dataItem.uid: root.pathUid("/Pv/4/I")
-				}
-				PluginQuantityLabel {
-					unit: PluginUnit.Watt
-					dataItem.uid: root.pathUid("/Pv/4/P")
 				}
 			}
 		}

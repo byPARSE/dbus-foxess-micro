@@ -81,16 +81,16 @@ DeviceListPluginPage {
 	}
 
 	VeQuickItem { id: processName; uid: root.devUid.length > 0 ? root.devUid + "/Mgmt/ProcessName" : "" }
-	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/1/V") }
-	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/1/I") }
-	VeQuickItem { id: pv1P; uid: root.pathUid("/Pv/1/P") }
-	VeQuickItem { id: pv2V; uid: root.pathUid("/Pv/2/V") }
-	VeQuickItem { id: pv2I; uid: root.pathUid("/Pv/2/I") }
-	VeQuickItem { id: pv2P; uid: root.pathUid("/Pv/2/P") }
-	VeQuickItem { id: pv3V; uid: root.pathUid("/Pv/3/V") }
-	VeQuickItem { id: pv3I; uid: root.pathUid("/Pv/3/I") }
-	VeQuickItem { id: pv3P; uid: root.pathUid("/Pv/3/P") }
-	VeQuickItem { id: pv4V; uid: root.pathUid("/Pv/4/V") }
-	VeQuickItem { id: pv4I; uid: root.pathUid("/Pv/4/I") }
-	VeQuickItem { id: pv4P; uid: root.pathUid("/Pv/4/P") }
+	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/0/V") }
+	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/0/I") }
+	VeQuickItem { id: pv1P; uid: root.pathUid("/Pv/0/P") }
+	VeQuickItem { id: pv2V; uid: root.pathUid("/Pv/1/V") }
+	VeQuickItem { id: pv2I; uid: root.pathUid("/Pv/1/I") }
+	VeQuickItem { id: pv2P; uid: root.pathUid("/Pv/1/P") }
+	VeQuickItem { id: pv3V; uid: root.pathUid("/Pv/2/V") }
+	VeQuickItem { id: pv3I; uid: root.pathUid("/Pv/2/I") }
+	VeQuickItem { id: pv3P; uid: root.pathUid("/Pv/2/P") }
+	VeQuickItem { id: pv4V; uid: root.pathUid("/Pv/3/V") }
+	VeQuickItem { id: pv4I; uid: root.pathUid("/Pv/3/I") }
+	VeQuickItem { id: pv4P; uid: root.pathUid("/Pv/3/P") }
 }

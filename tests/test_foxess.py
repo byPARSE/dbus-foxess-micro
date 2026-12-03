@@ -243,9 +243,10 @@ class GuiPluginTest(unittest.TestCase):
         self.assertIn("PluginDevicePage {", stable)
         self.assertIn("DeviceListPluginPage {", legacy)
         for text in (stable, legacy):
-            for i in range(1, 5):
+            for i in range(4):                  # Victron numbering: PV1 = /Pv/0
                 for q in ("V", "I", "P"):
                     self.assertIn(f'"/Pv/{i}/{q}"', text)
+            self.assertNotIn('"/Pv/4/', text)
 
     def test_gui_plugin_sh_picks_one_plugin(self):
         import shutil

@@ -53,7 +53,7 @@ Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 | `/Ac/MaxPower` | aus dem Modellnamen (Q1-2400-E → 2400 W) oder `maxpower` |
 | `/StatusCode` | 7 = läuft, 8 = Standby |
 | `/Connected` | 0, wenn länger als `stale_timeout` keine Daten kamen |
-| `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **pro Eingang** Spannung, Strom und Leistung *(nicht Victron-Standard, aber per dbus, MQTT und Node-RED lesbar)* |
+| `/Pv/0..3/V`, `/I`, `/P`, `/Pv/Power` | **pro Eingang** Spannung, Strom und Leistung. PV1 ist `/Pv/0`, wie Victron Tracker zählt. Spannung und Leistung gehen auch ins VRM (siehe unten) |
 | `/Temperature` | Gerätetemperatur *(nicht Victron-Standard)* |
 
 ### PV-Strings auf dem GX-Display
@@ -78,6 +78,15 @@ sh /data/dbus-foxess-micro/gui-plugin.sh on       # wieder einschalten
 ```
 
 Erscheint der Eintrag nicht sofort: `svc -t /service/start-gui` startet die Oberfläche neu.
+
+### PV-Strings im VRM
+
+Der VRM-Logger des GX-Geräts schickt **Spannung und Leistung jedes Eingangs** (`/Pv/0..3/V`,
+`/P`) eines PV-Wechselrichters ins VRM, den Strom aber nicht. Ein fertiges Widget dafür hat VRM
+nicht, man kann sich aber eins im Portal anlegen: **Erweitert (Advanced) → benutzerdefiniertes
+Widget**, dann den FoxESS-PV-Wechselrichter und seine Tracker-Werte wählen (bis zu 6 pro
+Widget, z. B. ein Widget für die Leistung aller Eingänge und eins für die Spannungen).
+*Im VRM noch nicht bestätigt: Rückmeldungen willkommen.*
 
 ## Installation
 
