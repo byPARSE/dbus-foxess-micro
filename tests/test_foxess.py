@@ -205,5 +205,74 @@ class ManagerNameTakenTest(unittest.TestCase):
         self.assertIn("111", m.offline)
 
 
+class GuiPluginTest(unittest.TestCase):
+    """The built gui-v2 plugins (gui-v2/*.json) and gui-plugin.sh."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_gui_plugins", os.path.join(ROOT, "tools", "build-gui-plugins.py"))
+        self.build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.build)
+
+    def test_json_up_to_date_and_valid(self):
+        import base64
+        import json
+        from foxess.victron import PRODUCT_ID
+        for name, spec in self.build.PLUGINS.items():
+            with open(os.path.join(ROOT, "gui-v2", name + ".json"), encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.assertEqual(data["name"], name)
+            self.assertEqual(data["sourceSha256"], self.build.source_hash(name),
+                             f"{name}.json is stale: run tools/build-gui-plugins.py")
+            self.assertTrue(base64.b64decode(data["resource"]).startswith(b"qres"))
+            (integ,) = data["integrations"]
+            self.assertEqual(integ["type"], 2)
+            self.assertEqual(int(integ["productId"], 16), PRODUCT_ID)
+            self.assertEqual(integ["url"], f"qrc:/{name}/{spec['page']}")
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, "gui-v2", "src", name, spec["page"])))
+
+    def test_api_per_variant(self):
+        def page(name):
+            spec = self.build.PLUGINS[name]
+            with open(os.path.join(ROOT, "gui-v2", "src", name, spec["page"]), encoding="utf-8") as fh:
+                return fh.read()
+        stable, legacy = page("FoxEssMicro"), page("FoxEssMicroV1")
+        # gui-v2 1.4+ refuses pages based on the internal Page type
+        self.assertIn("import Victron.GuiPlugins\n", stable)
+        self.assertNotIn("Victron.VenusOS", stable)
+        self.assertIn("PluginDevicePage {", stable)
+        self.assertIn("DeviceListPluginPage {", legacy)
+        for text in (stable, legacy):
+            for i in range(1, 5):
+                for q in ("V", "I", "P"):
+                    self.assertIn(f'"/Pv/{i}/{q}"', text)
+
+    def test_gui_plugin_sh_picks_one_plugin(self):
+        import shutil
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            fox = os.path.join(tmp, "fox")
+            shutil.copytree(os.path.join(ROOT, "gui-v2"), os.path.join(fox, "gui-v2"))
+            ver = os.path.join(tmp, "version")
+            apps = os.path.join(tmp, "apps")
+            env = dict(os.environ, FOX_DIR=fox, FOX_APPS=apps, FOX_VENUS_VERSION=ver, FOXESS_LANG="en")
+
+            def run(*args):
+                subprocess.run(["sh", os.path.join(ROOT, "gui-plugin.sh"), *args], env=env, check=True, capture_output=True)
+                d = os.path.join(apps, "enabled")
+                return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+            for version, want in (("v3.60", []), ("v3.70", ["FoxEssMicroV1"]), ("v3.86", ["FoxEssMicroV1"]),
+                                  ("v3.90~15", ["FoxEssMicro"]), ("v4.02", ["FoxEssMicro"])):
+                with open(ver, "w") as fh:
+                    fh.write(version + "\n20261203\n")
+                self.assertEqual(run(), want, version)
+            self.assertEqual(run("off"), [])
+            self.assertEqual(run(), [])                     # stays off at boot
+            self.assertEqual(run("on"), ["FoxEssMicro"])
+            self.assertEqual(run("remove"), [])
+            self.assertFalse(os.listdir(os.path.join(apps, "available")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,17 @@
+{
+    "name": "FoxEssMicroV1",
+    "version": "1.0",
+    "minRequiredVersion": "v1.2.14",
+    "maxRequiredVersion": "v1.3.999",
+    "translations": [],
+    "integrations": [
+        {
+            "type": 2,
+            "productId": "0xFFFF",
+            "url": "qrc:/FoxEssMicroV1/FoxEssMicroV1_PvStrings.qml",
+            "title": "PV strings"
+        }
+    ],
+    "resource": "cXJlcwAAAAMAAAOwAAAAGAAAA1QAAAABAAADOAAAC+p4nK2WYW/aMBCGP5NfccuHDrTNlCTSJqptmtq1QloHFSv9iNLEgLckjmwnBVX8950dQqmEQyWoRIm5u9fPvRccul245suf4zGkLBIcWFZSoajoQxkmBZXAZ0DDaAGjCcbyQkFbKsGyeYc4XV0rYF6wT6UHZY94pBcAIfrSJ0toT2hWSBiOwSefz3XAJ1+WHQL3EoWrsvcSZXG/LEy0nlrlGGqrBQWeJSt4Cld4AbiWFJBMMp5JVLgWPN3ZOMCkjzoL8qSYs6xCW/6U8tZ01Z6wSAmekZuCjUyG7ACTUEga4/5S0TAmDktzLhTcqbuCRf/qZV1qmhmOHeeKliyiv5hUldQonFN4dlos7oPgXDlOS6Ce4c8Fz9HPFVSmQUzL+zqPxEYIvu+uiKRCv2MW9MF192k9cp4gPTbY3wgSlsV0OZy13bysJ0hmfEmlnLod+PYVzpEKTSlQFicaQh6qReUsk9uhXwBNc9xghlPl6KaACgonIhehQK+QIS4iBShzvrzGv47TmhVZpHAuRhNh2vq9A88gqCpEVpFilxUqfKj21s3BGqkUUwnFFd5glUnSxU9vRBgzmilt84TRJ21wK+UxTfo4EckeEzpQNL3Vn5hYS2f+oUtVrVoKL1H1N6/v73oCoQpNg6bzjemuKckFnVGBbW426MM7MxnTgM7QuNVGd0WYIfjq1WaXPE159sBFLEleTnP+RIUJFxnD8OYGIve4ktOHUCkT1EC6FVJsb4zaSLc7KrsjLeN2LISHAG8EL/LXlqDRPVvDedmbEPzms9gkbAyvxYaPf2mkdjxvtV6HcOjcXFRKF7Cv8wlP1PTqEod/UGGwX+FHmr+lerS/Wju/KV879b/Dnnl2z7yTeeYd7Zl3lGfeaT3z7Z75J/PMP9oz/yjP/NN6Ftg9C07mWXC0Z8FRngVv9uzlaE/x6RfiE4VaD131knP4aN0RfMPpCmdnsJXbDkEz4ktTTqj51aDj2Kneb3MC7j/Ve90JPpjXlrpBQ92goW7UUDey13l2Tq+J07Nzek2cnp3Ta+L07Zx+E6dv5/SbOH07p9/EGdg5gybOwM4ZNHEGds5gw7l2/gPzfcr3AA0JIwKxAEYAbwB4AEUAcwBzAE0AaQBjAHIAbwBWADEAGwedsjwARgBvAHgARQBzAHMATQBpAGMAcgBvAFYAMQBfAFAAdgBTAHQAcgBpAG4AZwBzAC4AcQBtAGwAAAAAAAIAAAABAAAAAQAAAAAAAAAAAAAAAAACAAAAAQAAAAIAAAAAAAAAAAAAACAAAQAAAAEAAAAAAAABoj2f+j0=",
+    "sourceSha256": "7ab3947b01a4218e64df749d8f33da90c746cad8d62584b10a228924f7dc7818"
+}

@@ -59,7 +59,11 @@ RC=/data/rc.local
 LINE="ln -sfn $DIR/service /service/$NAME"
 [ -f "$RC" ] || printf '#!/bin/sh\n' > "$RC"
 grep -qxF "$LINE" "$RC" || echo "$LINE" >> "$RC"
+# GUI plugin "PV strings": chosen again at every boot (fits the Venus OS after firmware updates)
+GLINE="sh $DIR/gui-plugin.sh >/dev/null 2>&1"
+grep -qxF "$GLINE" "$RC" || echo "$GLINE" >> "$RC"
 chmod 755 "$RC"
+sh "$DIR/gui-plugin.sh" || true
 
 echo ">> $(m "Version" "Version") $(cat "$DIR/version.txt") $(m "installed." "installiert.")"
 if [ "$NOSTART" = "1" ]; then

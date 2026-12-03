@@ -56,6 +56,29 @@ Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 | `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **pro Eingang** Spannung, Strom und Leistung *(nicht Victron-Standard, aber per dbus, MQTT und Node-RED lesbar)* |
 | `/Temperature` | Gerätetemperatur *(nicht Victron-Standard)* |
 
+### PV-Strings auf dem GX-Display
+
+Die Victron-Oberfläche zeigt bei PV-Wechselrichtern keine Strings an. Ein kleines
+**GUI-Plugin** ergänzt dafür eine Seite: *Einstellungen → Geräte → <Wechselrichter> →
+**PV strings*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
+Eingangs, die PV-Gesamtleistung und die Temperatur.
+
+- Braucht **Venus OS 3.70 oder neuer** (gui-v2). `install.sh` und `update.sh` richten es ein,
+  und es wird bei jedem Start neu ausgewählt: Venus OS 3.70–3.8x und 3.90+ brauchen verschiedene
+  Plugins, so passt es auch nach einem Firmware-Update.
+- Victron sichert Plugins nur auf dem **GX-Display** zu (Ekrano, GX Touch). Ob die Seite auch in
+  der Remote Console im Browser oder im VRM erscheint, hängt von der Venus-OS-Version ab.
+- Die Seite hängt an jedem Gerät mit der Produkt-ID `0xFFFF`, die auch andere Fremd-Treiber
+  verwenden. Dort zeigt sie nur an, dass keine FoxESS-Daten vorliegen.
+
+```sh
+sh /data/dbus-foxess-micro/gui-plugin.sh status   # was ist installiert
+sh /data/dbus-foxess-micro/gui-plugin.sh off      # entfernen, bleibt aus
+sh /data/dbus-foxess-micro/gui-plugin.sh on       # wieder einschalten
+```
+
+Erscheint der Eintrag nicht sofort: `svc -t /service/start-gui` startet die Oberfläche neu.
+
 ## Installation
 
 ### 1. Router einrichten
@@ -248,6 +271,14 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 
 Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
+
+Die GUI-Plugins (`gui-v2/*.json`) werden aus den QML-Quellen in `gui-v2/src/` mit Qts `rcc`
+gebaut, weil GX-Geräte keine Qt-Werkzeuge haben. Nach einer Änderung an einer Seite:
+
+```sh
+python3 tools/build-gui-plugins.py           # gui-v2/*.json neu bauen
+python3 tools/build-gui-plugins.py --check   # aktuell? (prüfen auch die Tests)
+```
 
 Die Shell-Skripte werden in einer Umgebung getestet, die nur die BusyBox-Befehle eines echten
 Ekrano GX bietet (`tests/venus-busybox-applets.txt`):

@@ -34,5 +34,6 @@ svc -d "/service/$NAME/log" 2>/dev/null
 rm -f "/service/$NAME"
 sleep 2
 kill_strays
-[ -f /data/rc.local ] && sed -i "\#/service/$NAME#d" /data/rc.local
+[ -f /data/rc.local ] && sed -i -e "\#/service/$NAME#d" -e "\#/$NAME/gui-plugin.sh#d" /data/rc.local
+[ -f "/data/$NAME/gui-plugin.sh" ] && sh "/data/$NAME/gui-plugin.sh" remove
 echo ">> $(m "Service removed. Files are still in /data/$NAME (incl. config.ini)." "Dienst entfernt. Dateien liegen noch in /data/$NAME (inkl. config.ini).")"

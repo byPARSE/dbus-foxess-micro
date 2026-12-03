@@ -1,0 +1,18 @@
+{
+    "name": "FoxEssMicro",
+    "version": "1.0",
+    "minRequiredVersion": "v1.4.3",
+    "maxRequiredVersion": "",
+    "requiredGuiPluginsVersion": "1.0",
+    "translations": [],
+    "integrations": [
+        {
+            "type": 2,
+            "productId": "0xFFFF",
+            "url": "qrc:/FoxEssMicro/FoxEssMicro_PvStrings.qml",
+            "title": "PV strings"
+        }
+    ],
+    "resource": "cXJlcwAAAAMAAAMDAAAAGAAAAq8AAAABAAACkwAACqZ4nL1WW0/bMBR+Tn7FWR5QKzaXJnlZp21CY0xIaIQVwiNyk9PWWhpHvoQi1P++44RANcZaoap9aWwfn+/myBkM4FQuv4/HsBCZkiDKGpVBNYKaFxY1yCkgz+aQpLRWWQM9bZQoZ33mD9xeBTMrPtQh1EMWs+gQeimWVsPFGCL28eiw/x604ZMCoSrsTJRwnJxBKjKjZMl+WJE0s5r5YlFJZeDSXFqR/e6GLyt9v304wVpkmPAZwoPviXwESkrj+55CnsuyuIdKyYrE3MNEygKEJqEj0KjcvmuRM1HmuLyY9oKq7mSzqVyi1rdBH758hiPqRiKtyJ0NHCpu5iBLMHOhn5z6BLioCGRKVkgzRwV5w0yTU3OuMHc8cpsZoDZHy1P69X1vasvMCOrlehKZnvvvwwMoNFaVLVv4ukYXDlv8EQQBrIiZEaZAGlEybSQ6oNnWnDODi3OhTSrwztnzOO2mrnBpminP0BPt/ym7I9C2gZwb3shpdLZqWOB2VAqnqEhTKrSYOPR3znTWsKUCR2sN6tLykljer8O1qzdS5ZpV8g7V7R03RrsCW4qngmt6Zje04hYcIaeI2S5m1tkWDJJ6kLg+Qf/fDP9HcIzGOMXrdpCdw1fEPreCgwOo6mHKnqjR6yJy1937JVvLPU9XPKP2IwjjZuURubPlnE+weCxtDrDr2I5eWJHKwtyefGtXN/kxHKStG6R3A+wLoONFtS3I2ZtBumC3QUnWUVZbZxhumWG48wzDnWQY7iPDcC8Zhm/NMNoyw2jnGUY7yTDaR4bRXjKM3pphvGWG8c4zjHeSYbyPDOO9ZBhvzPCKPmVQcfoCwdfubPNcsvFqXmu3+XZ2x+CvE9BwXPkr/w8OsjU2AAsLGSMPAEYAbwB4AEUAcwBzAE0AaQBjAHIAbwAZDx8sfABGAG8AeABFAHMAcwBNAGkAYwByAG8AXwBQAHYAUwB0AHIAaQBuAGcAcwAuAHEAbQBsAAAAAAACAAAAAQAAAAEAAAAAAAAAAAAAAAAAAgAAAAEAAAACAAAAAAAAAAAAAAAcAAEAAAABAAAAAAAAAaI9n/o9",
+    "sourceSha256": "4d413cd88309afcdc6ab1004ab576d745addc99860f07f81978de7aae5c6fafa"
+}

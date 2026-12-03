@@ -56,6 +56,28 @@ Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 | `/Pv/1..4/V`, `/I`, `/P`, `/Pv/Power` | **per input** voltage, current and power *(not Victron standard, but readable via dbus, MQTT and Node-RED)* |
 | `/Temperature` | device temperature *(not Victron standard)* |
 
+### PV strings on the GX display
+
+The Victron GUI shows no strings for PV inverters. A small **GUI plugin** adds a page for it:
+*Settings → Devices → <inverter> → **PV strings*** (at the bottom of the device page). It lists
+voltage, current and power of each input, the total PV power and the temperature.
+
+- Needs **Venus OS 3.70 or newer** (gui-v2). `install.sh` and `update.sh` set it up, and it is
+  chosen again at every boot: Venus OS 3.70–3.8x and 3.90+ need different plugins, so it keeps
+  fitting after a firmware update.
+- Victron only guarantees plugins on the **GX display** (Ekrano, GX Touch). Whether the page also
+  shows in the Remote Console in the browser or in VRM depends on the Venus OS version.
+- The page sits at every device with product id `0xFFFF`, which other third-party drivers use
+  too. For those it only says that there is no FoxESS data.
+
+```sh
+sh /data/dbus-foxess-micro/gui-plugin.sh status   # what is installed
+sh /data/dbus-foxess-micro/gui-plugin.sh off      # remove, stays off
+sh /data/dbus-foxess-micro/gui-plugin.sh on       # enable again
+```
+
+If the entry does not show up right away: `svc -t /service/start-gui` restarts the GUI.
+
 ## Installation
 
 ### 1. Set up the router
@@ -245,6 +267,14 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 To test with dbus locally: clone velib_python into `ext/velib_python` and start
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...`.
 `FOXESS_LANG=de` overrides the language for a single run.
+
+The GUI plugins (`gui-v2/*.json`) are built from the QML sources in `gui-v2/src/` with Qt's
+`rcc`, because GX devices have no Qt tools. After changing a page:
+
+```sh
+python3 tools/build-gui-plugins.py           # rebuild gui-v2/*.json
+python3 tools/build-gui-plugins.py --check   # are they up to date? (the tests check this too)
+```
 
 Shell scripts are tested in an environment that only offers the BusyBox applets of a real
 Ekrano GX (`tests/venus-busybox-applets.txt`):
