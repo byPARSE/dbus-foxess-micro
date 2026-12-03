@@ -421,7 +421,8 @@ class UpdateCoreTest(unittest.TestCase):
         import time
         script = os.path.join(self.tmp, "fake-update.sh")
         with open(script, "w") as fh:
-            fh.write('echo ">> v0.8.0 laeuft. Update erfolgreich (args: $*)."\nexit 0\n')
+            fh.write('echo ">> args: $*"\necho ">> v0.8.0 laeuft. Update erfolgreich (v0.7.1 -> v0.8.0)."\n'
+                     'echo ">> Sicherung der alten Version: /data/x.bak"\nexit 0\n')
         c = self.core(update_sh=script)
         c.set_channel(1)
         c.check()
@@ -430,14 +431,27 @@ class UpdateCoreTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "running")))
         # a new process (after the restart) picks the result up
         self.values.clear()
-        c2 = self.core(update_sh=script)
+        c2 = self.core(installed="0.8.0", update_sh=script)   # the new version after the restart
         for _ in range(50):
             if not c2.poll_result():
                 break
             time.sleep(0.1)
         self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATED)
-        self.assertIn("--develop -f", self.values["/Update/Message"])
+        self.assertEqual(self.values["/Update/Message"], "v0.8.0 laeuft. Update erfolgreich (v0.7.1 -> v0.8.0).")
+        with open(os.path.join(self.tmp, "log")) as fh:
+            self.assertIn("args: --develop -f", fh.read())
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "running")))
+        # the check right after the update keeps the result visible
+        self.assertEqual(self.fetched[-1], "stable")
+        self.assertEqual(self.values["/Update/Available"], "0.8.0")
+        # a later check: still "Updated" while nothing newer is out ...
+        c2.check()
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATED)
+        # ... and "Update available" once there is
+        c2.fetch = lambda ch: "0.9.0"
+        c2.check()
+        self.assertEqual(self.values["/Update/State"], self.updater.STATE_IDLE)
+        self.assertEqual(self.values["/Update/IsNewer"], 1)
 
     def test_failed_update_shows_error_line(self):
         import time
@@ -452,8 +466,10 @@ class UpdateCoreTest(unittest.TestCase):
             if not c.poll_result():
                 break
             time.sleep(0.1)
+        # still failed after the check that follows, although 0.8.0 is newer: retry stays possible
         self.assertEqual(self.values["/Update/State"], self.updater.STATE_UPDATE_FAILED)
         self.assertEqual(self.values["/Update/Message"], "FEHLER: Archiv defekt.")
+        self.assertEqual(self.values["/Update/IsNewer"], 1)
 
 
 if __name__ == "__main__":

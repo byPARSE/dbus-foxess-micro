@@ -37,6 +37,7 @@ CHANNELS = ("stable", "develop")
 CHECK_INTERVAL = 24 * 3600        # automatic check once a day
 RESULT_POLL = 5                   # s, while an update runs
 UPDATE_TIMEOUT = 15 * 60          # s, then the update counts as failed
+RESULT_SHOWN = 24 * 3600          # s, how long "Updated" / "Update failed" stays on the page
 
 STATE_IDLE = 0
 STATE_CHECKING = 1
@@ -97,6 +98,7 @@ class UpdateCore:
         self.channel = "stable"
         self.available = ""
         self.state = STATE_IDLE
+        self.result = None                # (state, message) of the last update, kept on the page
         self._lock = threading.Lock()
         self._checking = False
         publish("/Update/Installed", installed)
@@ -167,9 +169,15 @@ class UpdateCore:
             return False
         self._set_available(version)
         self.publish("/Update/LastCheck", int(time.time()))
-        if is_newer(version, self.installed):
+        newer = is_newer(version, self.installed)
+        if newer:
             log.info(t("upd.available", version=version, channel=channel, installed=self.installed))
-        self._set(STATE_IDLE, "")
+        # keep "Update failed" visible (the install button stays), and "Updated" until
+        # something newer is out
+        if self.result and (self.result[0] == STATE_UPDATE_FAILED or not newer):
+            self._set(*self.result)
+        else:
+            self._set(STATE_IDLE, "")
         return False
 
     # ---------------------------------------------------------------- install
@@ -179,6 +187,7 @@ class UpdateCore:
         if self.channel == "stable" and not is_newer(self.available, self.installed):
             return False
         os.makedirs(self.state_dir, exist_ok=True)
+        self.result = None
         for name in ("result", "log"):
             try:
                 os.unlink(self._file(name))
@@ -205,14 +214,20 @@ class UpdateCore:
         except OSError:
             return ""
         errors = [ln for ln in lines if ln.startswith(("ERROR", "FEHLER"))]
-        return (errors or lines or [""])[-1].lstrip("> ").strip()
+        # update.sh's summary: ">> v0.8.0 laeuft. Update erfolgreich (v0.7.1 -> v0.8.0)."
+        summary = [ln for ln in lines if re.search(r"\(v\S+ -> v\S+\)", ln)]
+        return (errors or summary or lines or [""])[-1].lstrip("> ").strip()
 
     def poll_result(self) -> bool:
         """Called on start and every RESULT_POLL s while an update runs. True = keep polling."""
         running = self._file("running")
         if not os.path.exists(running):
-            # show the outcome of the last update once more after a restart
-            if os.path.exists(self._file("result")) and self.state == STATE_IDLE:
+            # show the outcome of a recent update again after a restart
+            try:
+                recent = time.time() - os.path.getmtime(self._file("result")) < RESULT_SHOWN
+            except OSError:
+                recent = False
+            if recent and self.state == STATE_IDLE:
                 self._show_result(keep=True)
             return False
         try:
@@ -243,13 +258,16 @@ class UpdateCore:
                 return
         message = self.last_log_line()
         if code == "0":
-            self._set(STATE_UPDATED, message)
+            self.result = (STATE_UPDATED, message)
             if not keep:
                 log.info(t("upd.done", message=message))
         else:
-            self._set(STATE_UPDATE_FAILED, message)
+            self.result = (STATE_UPDATE_FAILED, message)
             if not keep:
                 log.warning(t("upd.failed", code=code, message=message))
+        self._set(*self.result)
+        if not keep:
+            self.check()                     # fill in "Available" for the new version
 
 
 class UpdateService:
