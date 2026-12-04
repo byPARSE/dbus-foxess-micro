@@ -201,6 +201,11 @@ language=en
 listen_port=14431
 stale_timeout=300
 loglevel=INFO
+update_check=1
+; advanced, usually unchanged:
+;listen_host=0.0.0.0
+;certfile=cert/foxess-cert.pem
+;keyfile=cert/foxess-key.pem
 
 [INVERTER0]
 name=Garage roof
@@ -208,6 +213,7 @@ sn=66QXXXXXXXXXXX
 deviceinstance=38
 phase=L1
 acposition=acoutput
+;maxpower=2400
 
 [INVERTER1]
 name=Carport
@@ -217,15 +223,35 @@ phase=3P
 acposition=acinput
 ```
 
-| Key | Values |
-|---|---|
-| `language` *(GLOBAL)* | `en` (default) or `de`: language of all log and script messages |
-| `name` | display name |
-| `sn` | serial number of the inverter |
-| `deviceinstance` | unique Victron device instance |
-| `phase` | `L1`, `L2`, `L3` or `3P` (power split evenly over three phases) |
-| `acposition` | `acinput` (AC input) or `acoutput` (AC output of the Multi/Quattro); `acinput2` is also possible |
-| `maxpower` | optional, in W |
+Lines starting with `;` are comments. Every `[GLOBAL]` option is optional; without it the
+default applies.
+
+**`[GLOBAL]`: settings for the whole service**
+
+| Key | Default | Values |
+|---|---|---|
+| `language` | `en` | `en` or `de`: language of all log and script messages (`install.sh`, `update.sh`, …). The GX pages follow the GUI language instead. |
+| `listen_port` | `14431` | TCP port the inverters arrive on (1–65535). Must match the port the router redirects to (step 1). |
+| `stale_timeout` | `300` | Seconds without data until an inverter counts as offline: 0 W, `/Connected` = 0 (60–86400). FoxESS inverters send about every 90 s, so keep it well above that. |
+| `loglevel` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. `DEBUG` also logs every connection and every dropped frame, for troubleshooting. |
+| `update_check` | `1` | `1` = check GitHub once a day for a new version and show it in the GUI; `0` = only when **Check for updates** is pressed. Also accepted: `yes`/`no`, `true`/`false`, `on`/`off`. |
+| `listen_host` | `0.0.0.0` | Address the service listens on. `0.0.0.0` = all network interfaces. |
+| `certfile` | `cert/foxess-cert.pem` | TLS certificate for the inverter connection. Relative paths start at `/data/dbus-foxess-micro`. Created automatically if missing. |
+| `keyfile` | `cert/foxess-key.pem` | Private key belonging to `certfile`. Created together with it. |
+
+The update channel (Stable/Develop) is not part of `config.ini`: it is chosen on the GUI page
+(see [Updates](#updates)) and stored in the GX settings.
+
+**`[INVERTER0]`, `[INVERTER1]`, …: one section per inverter**
+
+| Key | Default | Values |
+|---|---|---|
+| `name` | section name | display name in the Victron system and in VRM |
+| `sn` | *required* | serial number of the inverter (type plate, or from the log, see below) |
+| `deviceinstance` | *required* | unique Victron device instance, 0–999 (e.g. 30–99) |
+| `phase` | `L1` | `L1`, `L2`, `L3` or `3P` (power split evenly over three phases) |
+| `acposition` | `acinput` | `acinput` (AC input, grid side) or `acoutput` (AC output of the Multi/Quattro); `acinput2` is also possible |
+| `maxpower` | from the model name | in W (1–100000), e.g. Q1-2400-E → 2400. Only needed if the model name is not recognised. |
 
 **Duplicate device instances are prevented.** On start the service waits 20 seconds so other
 drivers can come up. Then it checks all Victron devices on the dbus. If a `deviceinstance` from
@@ -292,7 +318,28 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 
 To test with dbus locally: clone velib_python into `ext/velib_python` and start
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...`.
-`FOXESS_LANG=de` overrides the language for a single run.
+
+**Environment variables** for testing and development. Normal operation needs none of them;
+everything is set in `config.ini`.
+
+| Variable | Used by | Effect |
+|---|---|---|
+| `FOXESS_LANG` | service and all scripts | `en` or `de`: overrides `language` from `config.ini` for a single run |
+| `FOXESS_DBUS_SESSION` | service | `1` = session bus instead of system bus (local tests with `dbus-run-session`) |
+| `FOXESS_STARTUP_DELAY` | service | seconds to wait for other drivers before the device instance check (default `20`) |
+| `FOX_UPDATE_URL` | GUI update | URL of `version.txt`, `{branch}` is replaced by `stable`/`develop` (default: raw.githubusercontent.com) |
+| `FOX_UPDATE_COMMIT_URL` | GUI update | URL for the latest commit of a branch, `{branch}` as above (default: GitHub API) |
+| `FOX_UPDATE_STATE` | GUI update | directory for the update status and log (default `/data/dbus-foxess-micro.update`) |
+| `FOX_DIR` | `update.sh`, `gui-plugin.sh` | program directory (default `/data/dbus-foxess-micro`) |
+| `FOX_APPS` | `gui-plugin.sh` | app directory of gui-v2 (default `/data/apps`) |
+| `FOX_VENUS_VERSION` | `gui-plugin.sh` | file with the Venus OS version (default `/opt/victronenergy/version`) |
+| `FOX_SERVICE_DIR` | `update.sh` | service directory (default `/service/dbus-foxess-micro`) |
+| `FOX_LOG` | `update.sh` | log file checked after the update (default `/var/log/dbus-foxess-micro/current`) |
+| `FOX_INSTALL` | `update.sh` | install script to run (default `install.sh`) |
+| `FOX_STATE` | `update.sh` | pretend the service is `running`, `stopped` or `notinstalled` |
+
+`FOX_UPDATE_COPY`, `FOX_UPD_LOG` and `FOX_UPD_RESULT` are set internally by the scripts; do not set
+them yourself.
 
 The GUI plugins (`gui-v2/v1|v2/FoxESS.json`) are built from the QML sources in `gui-v2/src/` with Qt's
 `rcc`, because GX devices have no Qt tools. After changing a page:

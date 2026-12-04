@@ -206,6 +206,11 @@ language=de
 listen_port=14431
 stale_timeout=300
 loglevel=INFO
+update_check=1
+; für Fortgeschrittene, meist unverändert:
+;listen_host=0.0.0.0
+;certfile=cert/foxess-cert.pem
+;keyfile=cert/foxess-key.pem
 
 [INVERTER0]
 name=Garagendach
@@ -213,6 +218,7 @@ sn=66QXXXXXXXXXXX
 deviceinstance=38
 phase=L1
 acposition=acoutput
+;maxpower=2400
 
 [INVERTER1]
 name=Carport
@@ -222,15 +228,35 @@ phase=3P
 acposition=acinput
 ```
 
-| Schlüssel | Werte |
-|---|---|
-| `language` *(GLOBAL)* | `en` (Standard) oder `de`: Sprache aller Log- und Skriptmeldungen |
-| `name` | Anzeigename |
-| `sn` | Seriennummer des Wechselrichters |
-| `deviceinstance` | eindeutige Victron-Geräteinstanz |
-| `phase` | `L1`, `L2`, `L3` oder `3P` (Leistung gleichmäßig auf drei Phasen verteilt) |
-| `acposition` | `acinput` (AC-Eingang) oder `acoutput` (AC-Ausgang des Multi/Quattro); `acinput2` ist ebenfalls möglich |
-| `maxpower` | optional, in W |
+Zeilen mit `;` am Anfang sind Kommentare. Jede `[GLOBAL]`-Option ist optional; fehlt sie, gilt
+der Standardwert.
+
+**`[GLOBAL]`: Einstellungen für den ganzen Dienst**
+
+| Schlüssel | Standard | Werte |
+|---|---|---|
+| `language` | `en` | `en` oder `de`: Sprache aller Log- und Skriptmeldungen (`install.sh`, `update.sh`, …). Die GX-Seiten richten sich dagegen nach der Sprache der Oberfläche. |
+| `listen_port` | `14431` | TCP-Port, auf dem die Wechselrichter ankommen (1–65535). Muss zum Port passen, auf den der Router umleitet (Schritt 1). |
+| `stale_timeout` | `300` | Sekunden ohne Daten, bis ein Wechselrichter als offline gilt: 0 W, `/Connected` = 0 (60–86400). Die Fox-Geräte senden etwa alle 90 s, der Wert sollte also deutlich darüber liegen. |
+| `loglevel` | `INFO` | `DEBUG`, `INFO`, `WARNING` oder `ERROR`. `DEBUG` protokolliert zusätzlich jede Verbindung und jedes verworfene Paket, für die Fehlersuche. |
+| `update_check` | `1` | `1` = einmal täglich auf GitHub nach einer neuen Version schauen und sie in der Oberfläche anzeigen; `0` = nur bei **Nach Updates suchen**. Ebenfalls erlaubt: `yes`/`no`, `true`/`false`, `on`/`off`. |
+| `listen_host` | `0.0.0.0` | Adresse, auf der der Dienst lauscht. `0.0.0.0` = alle Netzwerkschnittstellen. |
+| `certfile` | `cert/foxess-cert.pem` | TLS-Zertifikat für die Verbindung zum Wechselrichter. Relative Pfade beginnen bei `/data/dbus-foxess-micro`. Wird automatisch erzeugt, wenn es fehlt. |
+| `keyfile` | `cert/foxess-key.pem` | Privater Schlüssel zu `certfile`. Wird zusammen damit erzeugt. |
+
+Der Update-Kanal (Stable/Develop) steht nicht in der `config.ini`: Er wird auf der Seite in der
+Oberfläche gewählt (siehe [Updates](#updates)) und in den GX-Einstellungen gespeichert.
+
+**`[INVERTER0]`, `[INVERTER1]`, …: ein Abschnitt pro Wechselrichter**
+
+| Schlüssel | Standard | Werte |
+|---|---|---|
+| `name` | Abschnittsname | Anzeigename im Victron-System und im VRM |
+| `sn` | *Pflicht* | Seriennummer des Wechselrichters (Typenschild, oder aus dem Log, siehe unten) |
+| `deviceinstance` | *Pflicht* | eindeutige Victron-Geräteinstanz, 0–999 (z. B. 30–99) |
+| `phase` | `L1` | `L1`, `L2`, `L3` oder `3P` (Leistung gleichmäßig auf drei Phasen verteilt) |
+| `acposition` | `acinput` | `acinput` (AC-Eingang, Netzseite) oder `acoutput` (AC-Ausgang des Multi/Quattro); `acinput2` ist ebenfalls möglich |
+| `maxpower` | aus dem Modellnamen | in W (1–100000), z. B. Q1-2400-E → 2400. Nur nötig, wenn der Modellname nicht erkannt wird. |
 
 **Doppelte Geräteinstanzen werden verhindert.** Beim Start wartet der Dienst 20 Sekunden,
 damit andere Treiber fertig hochfahren können. Dann prüft er alle Victron-Geräte auf dem
@@ -299,6 +325,27 @@ python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20
 
 Mit dbus lokal testen: velib_python nach `ext/velib_python` klonen und
 `FOXESS_DBUS_SESSION=1 dbus-run-session -- python3 dbus-foxess-micro.py ...` starten.
+
+**Umgebungsvariablen** für Test und Entwicklung. Im normalen Betrieb braucht man keine davon;
+alles wird in der `config.ini` eingestellt.
+
+| Variable | Wirkt auf | Wirkung |
+|---|---|---|
+| `FOXESS_LANG` | Dienst und alle Skripte | `en` oder `de`: überschreibt `language` aus der `config.ini` für einen Aufruf |
+| `FOXESS_DBUS_SESSION` | Dienst | `1` = Session-Bus statt System-Bus (lokale Tests mit `dbus-run-session`) |
+| `FOXESS_STARTUP_DELAY` | Dienst | Sekunden Wartezeit auf andere Treiber vor der Prüfung der Geräteinstanzen (Standard `20`) |
+| `FOX_UPDATE_URL` | Update in der Oberfläche | URL der `version.txt`, `{branch}` wird durch `stable`/`develop` ersetzt (Standard: raw.githubusercontent.com) |
+| `FOX_UPDATE_COMMIT_URL` | Update in der Oberfläche | URL für den neuesten Commit eines Branches, `{branch}` wie oben (Standard: GitHub-API) |
+| `FOX_UPDATE_STATE` | Update in der Oberfläche | Verzeichnis für Update-Status und -Log (Standard `/data/dbus-foxess-micro.update`) |
+| `FOX_DIR` | `update.sh`, `gui-plugin.sh` | Programmverzeichnis (Standard `/data/dbus-foxess-micro`) |
+| `FOX_APPS` | `gui-plugin.sh` | App-Verzeichnis von gui-v2 (Standard `/data/apps`) |
+| `FOX_VENUS_VERSION` | `gui-plugin.sh` | Datei mit der Venus-OS-Version (Standard `/opt/victronenergy/version`) |
+| `FOX_SERVICE_DIR` | `update.sh` | Dienstverzeichnis (Standard `/service/dbus-foxess-micro`) |
+| `FOX_LOG` | `update.sh` | Logdatei, die nach dem Update geprüft wird (Standard `/var/log/dbus-foxess-micro/current`) |
+| `FOX_INSTALL` | `update.sh` | auszuführendes Installationsskript (Standard `install.sh`) |
+| `FOX_STATE` | `update.sh` | so tun, als sei der Dienst `running`, `stopped` oder `notinstalled` |
+
+`FOX_UPDATE_COPY`, `FOX_UPD_LOG` und `FOX_UPD_RESULT` setzen die Skripte intern; nicht selbst setzen.
 
 Die GUI-Plugins (`gui-v2/v1|v2/FoxESS.json`) werden aus den QML-Quellen in `gui-v2/src/` mit Qts `rcc`
 gebaut, weil GX-Geräte keine Qt-Werkzeuge haben. Nach einer Änderung an einer Seite:
