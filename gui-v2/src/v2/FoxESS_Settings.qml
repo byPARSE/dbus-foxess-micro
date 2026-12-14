@@ -33,6 +33,13 @@ PluginPage {
 			preferredVisible: curState.dataItem.valid
 		}
 
+		PluginListNavigation {
+			text: qsTrId("foxessmicro_diag_title")
+			secondaryText: diagRemaining.dataItem.valid ? qsTrId("foxessmicro_diag_on") : qsTrId("foxessmicro_curtail_off")
+			pageUrl: Qt.resolvedUrl("FoxESS_Diag.qml")
+			preferredVisible: curState.dataItem.valid
+		}
+
 		PluginListSwitch {
 			text: qsTrId("foxessmicro_untested")
 			caption: qsTrId("foxessmicro_untested_hint")
@@ -48,5 +55,6 @@ PluginPage {
 		PluginListText { id: updIsNewer; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Update/IsNewer"; preferredVisible: false }
 		PluginListText { id: curState; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/State"; preferredVisible: false }
 		PluginListText { id: curPower; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/Power"; preferredVisible: false }
+		PluginListText { id: diagRemaining; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Diag/Remaining"; preferredVisible: false }
 	}
 }

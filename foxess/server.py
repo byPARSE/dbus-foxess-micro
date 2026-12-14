@@ -188,9 +188,12 @@ class FoxServer(threading.Thread):
         key = protocol.response_key(frame)
         if key is not None and key in session.pending:
             function, fut = session.pending[key]
+            log.debug("%s <- modbus %s (%s)", session.serial, frame.raw.hex(" "), frame.payload.hex(" "))
             if not fut.done():
                 fut.set_result(protocol.parse_response(frame, function))
             return
+        if frame.start == protocol.START_7F:
+            log.debug("%s <- 7f frame %s", session.serial or session.peer, frame.raw.hex(" ")[:300])
 
         if protocol.is_registration(frame):
             serial = protocol.registration_serial(frame)
@@ -210,6 +213,7 @@ class FoxServer(threading.Thread):
 
         if protocol.is_product_info(frame):
             info = protocol.product_info(frame)
+            log.debug("%s product info %s (payload %s)", session.serial, info, frame.payload.hex(" ")[:240])
             if info.get("model"):
                 session.model = info["model"]
             self.cb.on_info(session.serial, info)
@@ -250,7 +254,9 @@ class FoxServer(threading.Thread):
         fut = asyncio.get_running_loop().create_future()
         session.pending[key] = (function, fut)
         try:
-            session.writer.write(build(key, address, value))
+            data = build(key, address, value)
+            log.debug("%s -> modbus %s", serial, data.hex(" "))
+            session.writer.write(data)
             await session.writer.drain()
             result = await asyncio.wait_for(fut, COMMAND_TIMEOUT)
         except asyncio.TimeoutError:

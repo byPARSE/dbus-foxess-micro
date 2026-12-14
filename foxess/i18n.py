@@ -24,6 +24,13 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "upd.no_settings": ("Update channel setting not available, using stable",
                         "Einstellung Update-Kanal nicht verfuegbar, nehme stable"),
     "upd.service_failed": ("Update service not available: {error}", "Update-Dienst nicht verfuegbar: {error}"),
+    # --- diagnose log -------------------------------------------------------
+    "diag.on": ("Diagnose log ON (v{version}), switches off after {hours} h",
+                "Diagnose-Log AN (v{version}), schaltet sich nach {hours} h aus"),
+    "diag.off": ("Diagnose log off", "Diagnose-Log aus"),
+    "diag.no_media": ("No USB stick / SD card found", "Kein USB-Stick / keine SD-Karte gefunden"),
+    "diag.exported": ("Saved as {name} on {media}", "Gespeichert als {name} auf {media}"),
+    "diag.export_failed": ("Saving failed: {error}", "Speichern fehlgeschlagen: {error}"),
     # --- feed-in curtailment (§9) -------------------------------------------
     "cur.service_failed": ("Feed-in curtailment not available: {error}",
                            "Einspeisebegrenzung nicht verfuegbar: {error}"),

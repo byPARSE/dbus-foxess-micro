@@ -334,6 +334,15 @@ sh /data/dbus-foxess-micro/uninstall.sh
 service supervisor (they would keep the dbus name taken). If the name is taken anyway, the
 service logs which process holds it and retries every 30 s.
 
+### Diagnose log *(develop)*
+
+*Settings → Integrations → UI plugins → FoxESS → Diagnose*: switched on, the service writes a
+detailed log (power limits, Modbus bytes, every data frame) to `/data/dbus-foxess-micro.diag/`
+(at most 256 KB) and shows an overview per inverter and the newest entries on the page, also in
+the VRM Remote Console. **Save to USB stick / SD card** copies everything to an inserted medium.
+It switches itself off after 24 h. Nothing leaves the device. Switching it on and saving need the
+access level Installer, like every setting of this plugin; looking at the values does not.
+
 ## Limitations
 
 - **Updates about every 90 s.** That is how often the inverters send. Not suitable for fast

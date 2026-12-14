@@ -99,6 +99,11 @@ class Manager:
         return False
 
     def on_telemetry(self, serial: str, tel) -> bool:
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("%s telemetry: AC %d W %.1f V %.2f A %.2f Hz, PV %d W [%s], %.1f C, %.3f kWh, state %d",
+                      serial, tel.ac_power, tel.ac_voltage, tel.ac_current, tel.ac_frequency, tel.pv_power,
+                      " ".join(f"{s.voltage:.1f}V/{s.power}W" for s in tel.strings), tel.temperature,
+                      tel.energy_total, tel.state)
         if self._known(serial):
             self.services[serial].update(tel)
             self.last_seen[serial] = time.monotonic()
@@ -168,6 +173,8 @@ def main() -> int:
         return self_check(cfg, args.config)
 
     logging.basicConfig(level=cfg.loglevel, format="%(levelname)s %(name)s: %(message)s")
+    for handler in logging.getLogger().handlers:   # the diagnose log may raise "foxess" to DEBUG,
+        handler.setLevel(cfg.loglevel)             # the normal log keeps its level
     log.info(t("main.start", version=__version__))
     log.info(t("main.configured", count=len(cfg.inverters)))
 
@@ -260,8 +267,22 @@ def main() -> int:
             from foxess.updater import UpdateService
             from foxess.victron import open_management_service
 
+            from foxess.diag import DiagService
+
             updater = UpdateService(auto_check=cfg.update_check)
-            parts = [updater] + ([curtail] if curtail is not None else [])
+
+            def diag_summary() -> str:
+                now = time.monotonic()
+                lines = [f"{svc.cfg.name} ({sn}): last data "
+                         + (f"{now - manager.last_seen[sn]:.0f} s ago" if sn in manager.last_seen else "never")
+                         + (", offline" if sn in manager.offline else "")
+                         for sn, svc in manager.services.items()]
+                if curtail is not None:
+                    lines.append(curtail.core.diagnose())
+                return "\n".join(lines)
+
+            diag = DiagService(HERE.rstrip("/") + ".diag", diag_summary)
+            parts = [updater, diag] + ([curtail] if curtail is not None else [])
             mgmt_svc, mgmt_bus = open_management_service(parts)
             for part in parts:
                 try:

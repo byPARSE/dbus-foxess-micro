@@ -343,6 +343,16 @@ sh /data/dbus-foxess-micro/uninstall.sh
 Dienstverwaltung laufen (sie würden den dbus-Namen blockieren). Ist der Name trotzdem belegt,
 meldet der Dienst im Log, welcher Prozess ihn hält, und versucht es alle 30 s erneut.
 
+### Diagnose-Log *(develop)*
+
+*Einstellungen → Integrationen → UI-Plugins → FoxESS → Diagnose*: eingeschaltet schreibt der
+Dienst ein ausführliches Log (Leistungsgrenzen, Modbus-Bytes, jedes Datenpaket) nach
+`/data/dbus-foxess-micro.diag/` (höchstens 256 KB) und zeigt auf der Seite eine Übersicht je
+Wechselrichter und die neuesten Einträge, auch in der VRM-Remote-Console. **Auf USB-Stick /
+SD-Karte speichern** kopiert alles auf ein eingestecktes Medium. Nach 24 h schaltet es sich
+selbst aus. Nichts verlässt das Gerät. Einschalten und Speichern brauchen wie alle Einstellungen
+dieses Plugins die Zugriffsstufe Installateur; Ansehen nicht.
+
 ## Grenzen
 
 - **Aktualisierung etwa alle 90 s.** So oft senden die Wechselrichter. Für schnelle Regelungen,

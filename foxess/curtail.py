@@ -331,6 +331,20 @@ class CurtailCore:
                                watts=round((inv.maxpower or 0) * (inv.current or 0) / 100)))
         return "; ".join(parts)
 
+    def diagnose(self) -> str:
+        """Detailed state for the diagnose page / export (English, for the developer)."""
+        st = self.settings
+        lines = [f"Feed-in limit: state {self.state} (0 off, 1 ready, 2 active, 3 no input), enabled {int(st.enabled)}, "
+                 f"input {st.input}, active when {'open' if st.active_when else 'closed'}, power {st.power} W, "
+                 f"contact {self.contact}, untested models {int(self.untested)}"]
+        for inv in self.inverters.values():
+            lines.append(f"{inv.name} ({inv.serial}): {inv.model or '?'} fw {inv.firmware or '?'}, "
+                         f"rated {inv.maxpower} W, connected {int(inv.connected)}, read {int(inv.read_done)}, "
+                         f"register {inv.current} %, original {inv.base} %, ours {inv.written} %, "
+                         f"permanent {inv.limit_w} W, writable {self.writable(inv)}, "
+                         f"wanted {self.desired(inv) if inv.read_done else '-'} %, error {inv.error or '-'}")
+        return "\n".join(lines)
+
     def _publish(self) -> None:
         state = self.state
         if state != self._last_state:

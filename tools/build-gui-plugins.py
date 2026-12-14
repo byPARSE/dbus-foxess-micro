@@ -133,6 +133,27 @@ TRANSLATIONS = {
         "en": "0 W = keep the inverter's own limit (originally %1). Set in steps of 1 % of the rated power.",
         "de": "0 W = Grenze des Wechselrichters behalten (ursprünglich %1). Gesetzt wird in Schritten von 1 % "
               "der Nennleistung."},
+    # diagnose log
+    "foxessmicro_diag_title": {"en": "Diagnose", "de": "Diagnose"},
+    "foxessmicro_diag_on": {"en": "On", "de": "An"},
+    "foxessmicro_diag_enable": {"en": "Diagnose log", "de": "Diagnose-Log"},
+    "foxessmicro_diag_remaining": {"en": "%1 h %2 min left", "de": "noch %1 h %2 min"},
+    "foxessmicro_diag_enable_hint": {
+        "en": "Writes a detailed log for troubleshooting: power limits, Modbus bytes, every data frame. "
+              "Switches itself off after 24 h. Stays on this device.",
+        "de": "Schreibt ein ausführliches Log zur Fehlersuche: Leistungsgrenzen, Modbus-Bytes, jedes Datenpaket. "
+              "Schaltet sich nach 24 h aus. Bleibt auf diesem Gerät."},
+    "foxessmicro_diag_export": {"en": "Save to USB stick / SD card", "de": "Auf USB-Stick / SD-Karte speichern"},
+    "foxessmicro_diag_save": {"en": "Save", "de": "Speichern"},
+    "foxessmicro_diag_no_media": {"en": "No medium", "de": "Kein Speicher"},
+    "foxessmicro_diag_export_hint": {
+        "en": "Insert a USB stick or SD card into the GX device first. Saves the overview and the whole diagnose log.",
+        "de": "Vorher einen USB-Stick oder eine SD-Karte in das GX-Gerät stecken. Speichert die Übersicht und das "
+              "ganze Diagnose-Log."},
+    "foxessmicro_diag_summary": {"en": "Overview", "de": "Übersicht"},
+    "foxessmicro_diag_lines": {"en": "Latest entries (newest first)", "de": "Letzte Einträge (neueste oben)"},
+    "foxessmicro_diag_no_lines": {"en": "Switch on the diagnose log to see entries here.",
+                                  "de": "Diagnose-Log einschalten, dann erscheinen hier Einträge."},
     "foxessmicro_untested": {"en": "Set limits on untested models (experimental)",
                              "de": "Grenzen auch bei ungeprüften Modellen setzen (experimentell)"},
     "foxessmicro_untested_hint": {
@@ -142,12 +163,12 @@ TRANSLATIONS = {
               "umsetzt. Nur zum Testen: die Seite jedes Wechselrichters zeigt die zurückgelesene Grenze."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.6"     # raise when the pages change
+PLUGIN_VERSION = "1.7"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page
 SETTINGS_PAGE = "FoxESS_Settings.qml"  # Settings -> Integrations -> UI plugins -> FoxESS
-SUB_PAGES = ("FoxESS_Update.qml", "FoxESS_Curtail.qml")   # opened from both pages above
+SUB_PAGES = ("FoxESS_Update.qml", "FoxESS_Curtail.qml", "FoxESS_Diag.qml")   # opened from the menu
 PLUGINS = {
     "v1": {
         "page": PAGE,

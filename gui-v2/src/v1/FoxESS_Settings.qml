@@ -36,6 +36,13 @@ Page {
 				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Curtail.qml", {})
 			}
 
+			ListNavigation {
+				text: qsTrId("foxessmicro_diag_title")
+				secondaryText: diagRemaining.valid ? qsTrId("foxessmicro_diag_on") : qsTrId("foxessmicro_curtail_off")
+				preferredVisible: curState.valid
+				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Diag.qml", {})
+			}
+
 			ListSwitch {
 				text: qsTrId("foxessmicro_untested")
 				caption: qsTrId("foxessmicro_untested_hint")
@@ -51,4 +58,5 @@ Page {
 	VeQuickItem { id: updIsNewer; uid: root.svc + "/Update/IsNewer" }
 	VeQuickItem { id: curState; uid: root.svc + "/Curtail/State" }
 	VeQuickItem { id: curPower; uid: root.svc + "/Curtail/Power" }
+	VeQuickItem { id: diagRemaining; uid: root.svc + "/Diag/Remaining" }
 }

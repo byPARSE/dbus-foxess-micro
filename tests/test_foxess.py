@@ -272,7 +272,29 @@ class GuiPluginTest(unittest.TestCase):
             menu = self.page(variant, self.build.SETTINGS_PAGE)
             for sub in self.build.SUB_PAGES:
                 self.assertIn(sub, menu)
+            for sub in ("FoxESS_Update.qml", "FoxESS_Curtail.qml"):
                 self.assertIn(sub, self.page(variant, self.build.PAGE))
+            diag = self.page(variant, "FoxESS_Diag.qml")
+            for path in ("/Settings/FoxEssMicro/Diagnose", "/Diag/Export", "/Diag/Lines", "/Diag/Summary"):
+                self.assertIn(path, diag)
+
+    def test_only_installers_change_settings(self):
+        """Every control that changes something needs the access level Installer,
+        except "Check for updates" (only reads from GitHub)."""
+        import re
+        for variant, installer, user in (("v1", "VenusOS.User_AccessType_Installer", "VenusOS.User_AccessType_User"),
+                                         ("v2", "PluginAccessLevel.Installer", "PluginAccessLevel.User")):
+            for name in (self.build.PAGE, self.build.SETTINGS_PAGE, *self.build.SUB_PAGES):
+                text = self.page(variant, name)
+                # each writing control: Switch, SpinBox, RadioButtonGroup, Button
+                blocks = re.findall(r"(?:Plugin)?List(?:Switch|SpinBox|RadioButtonGroup|Button) \{.*?\n\t{1,3}\}",
+                                    text, re.S)
+                for block in blocks:
+                    if 'qsTrId("foxessmicro_check_now")' in block:
+                        self.assertIn(user, block)
+                        continue
+                    self.assertIn(installer, block, f"{variant}/{name}: {block[:120]}")
+                self.assertLessEqual(text.count(user), 1, f"{variant}/{name}")
 
     def test_translations(self):
         import re
@@ -816,6 +838,51 @@ class PowerLimitTest(CurtailHelpers, unittest.TestCase):
         self.assertIn("100", c.inverters["Q"].error)
         self.assertEqual(c.inverters["Q"].current, 100)
         self.assertIsNone(c.inverters["Q"].written)
+
+
+class DiagTest(unittest.TestCase):
+    def test_log_ring_export_and_auto_off(self):
+        import logging
+        from foxess import diag
+        with tempfile.TemporaryDirectory() as tmp:
+            now = [1_800_000_000.0]
+            d = diag.DiagCore(os.path.join(tmp, "diag"), summary=lambda: "SUMMARY", now=lambda: now[0])
+            lg = logging.getLogger("foxess.test")
+            lg.debug("before")                      # not recorded: off
+            d.set(True)
+            try:
+                lg.debug("frame 7f 7f")
+                lg.info("limit set")
+                self.assertTrue(d.lines().startswith(d.ring.lines[-1]))   # newest first
+                self.assertIn("frame 7f 7f", d.lines())
+                self.assertNotIn("before", d.lines())
+                self.assertEqual(d.remaining(), 24 * 60)
+                media = os.path.join(tmp, "media")
+                os.makedirs(media)
+                name = d.export(media)
+                with open(os.path.join(media, name), encoding="utf-8") as fh:
+                    text = fh.read()
+                self.assertIn("SUMMARY", text)
+                self.assertIn("frame 7f 7f", text)
+                self.assertFalse(d.expired())
+                now[0] += diag.AUTO_OFF + 1
+                self.assertTrue(d.expired())
+            finally:
+                d.set(False)
+            self.assertEqual(logging.getLogger("foxess").level, logging.NOTSET)
+            lg.debug("line written later")
+            self.assertNotIn("written later", d.lines())
+
+    def test_removable_media(self):
+        from foxess import diag
+        with tempfile.NamedTemporaryFile("w", delete=False) as fh:
+            fh.write("/dev/mmcblk1p5 /data ext4 rw,noatime 0 0\n"
+                     "/dev/sda1 /media/sda1 vfat rw,relatime 0 0\n"
+                     "/dev/sdb1 /media/sdb1 vfat ro,relatime 0 0\n")
+        try:
+            self.assertEqual(diag.removable_media(fh.name), ["/media/sda1"])
+        finally:
+            os.unlink(fh.name)
 
 
 class ServerCommandTest(unittest.TestCase):
