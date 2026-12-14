@@ -188,6 +188,7 @@ i=0
 while [ $i -lt $HEALTH_TIMEOUT ]; do
 	if healthy; then
 		say "$(m "v$NEW is running. Update successful (v$OLD -> v$NEW)." "v$NEW laeuft. Update erfolgreich (v$OLD -> v$NEW).")"
+		say "$(m "Remote Console: reload the page in the browser to see new GUI pages." "Remote Console: Seite im Browser neu laden, sonst fehlen neue Anzeigen.")"
 		new_options
 		say "$(m "Backup of the old version" "Sicherung der alten Version"): $BAK"
 		rm -rf "$TMP"

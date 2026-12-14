@@ -42,6 +42,13 @@ PluginDevicePage {
 			preferredVisible: root.isFox && curState.dataItem.valid
 		}
 
+		PluginListNavigation {
+			text: qsTrId("foxessmicro_diag_title")
+			secondaryText: diagRemaining.dataItem.valid ? qsTrId("foxessmicro_diag_on") : qsTrId("foxessmicro_curtail_off")
+			pageUrl: Qt.resolvedUrl("FoxESS_Diag.qml")
+			preferredVisible: root.isFox && curState.dataItem.valid
+		}
+
 		PluginListSpinBox {
 			text: qsTrId("foxessmicro_limit_permanent")
 			caption: qsTrId("foxessmicro_limit_permanent_hint").arg(limitOriginal.dataItem.valid
@@ -202,6 +209,7 @@ PluginDevicePage {
 		}
 		PluginListText { id: curState; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/State"; preferredVisible: false }
 		PluginListText { id: curPower; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/Power"; preferredVisible: false }
+		PluginListText { id: diagRemaining; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Diag/Remaining"; preferredVisible: false }
 		PluginListText { id: limitSupported; dataItem.uid: root.pathUid("/PowerLimit/Supported"); preferredVisible: false }
 		PluginListText { id: limitOriginal; dataItem.uid: root.pathUid("/PowerLimit/Original"); preferredVisible: false }
 		PluginListText { id: serial; dataItem.uid: root.pathUid("/Serial"); preferredVisible: false }

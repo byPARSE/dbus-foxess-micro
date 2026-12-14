@@ -50,6 +50,13 @@ DeviceListPluginPage {
 				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Curtail.qml", {})
 			}
 
+			ListNavigation {
+				text: qsTrId("foxessmicro_diag_title")
+				secondaryText: diagRemaining.valid ? qsTrId("foxessmicro_diag_on") : qsTrId("foxessmicro_curtail_off")
+				preferredVisible: root.isFox && curState.valid
+				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Diag.qml", {})
+			}
+
 			ListSpinBox {
 				text: qsTrId("foxessmicro_limit_permanent")
 				caption: qsTrId("foxessmicro_limit_permanent_hint").arg(limitOriginal.valid
@@ -137,6 +144,7 @@ DeviceListPluginPage {
 	VeQuickItem { id: updIsNewer; uid: root.updSvc + "/Update/IsNewer" }
 	VeQuickItem { id: curState; uid: root.updSvc + "/Curtail/State" }
 	VeQuickItem { id: curPower; uid: root.updSvc + "/Curtail/Power" }
+	VeQuickItem { id: diagRemaining; uid: root.updSvc + "/Diag/Remaining" }
 	VeQuickItem { id: limitPct; uid: root.pathUid("/PowerLimit/Percent") }
 	VeQuickItem { id: limitSupported; uid: root.pathUid("/PowerLimit/Supported") }
 	VeQuickItem { id: limitOriginal; uid: root.pathUid("/PowerLimit/Original") }

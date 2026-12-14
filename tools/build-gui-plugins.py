@@ -86,6 +86,9 @@ TRANSLATIONS = {
     "foxessmicro_develop_warning": {
         "en": "Untested development state, for testing only. Back to releases: choose Stable and install.",
         "de": "Ungetesteter Entwicklungsstand, nur zum Testen. Zurück zu Releases: Stable wählen und installieren."},
+    "foxessmicro_reload_hint": {
+        "en": "Remote Console: after an update reload the page in the browser, otherwise new pages are missing.",
+        "de": "Remote Console: nach einem Update die Seite im Browser neu laden, sonst fehlen neue Anzeigen."},
     # feed-in curtailment (§9 EEG)
     "foxessmicro_curtail_title": {"en": "Feed-in limit (§9 EEG)", "de": "Einspeisebegrenzung (§9 EEG)"},
     "foxessmicro_curtail_off": {"en": "Off", "de": "Aus"},
@@ -163,7 +166,7 @@ TRANSLATIONS = {
               "umsetzt. Nur zum Testen: die Seite jedes Wechselrichters zeigt die zurückgelesene Grenze."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.7"     # raise when the pages change
+PLUGIN_VERSION = "1.8"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page

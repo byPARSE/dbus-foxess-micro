@@ -171,6 +171,8 @@ The service lives in `/data`, so it survives firmware updates. It is started via
 
 ### Updates
 
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 **From the GUI (Remote Console or GX display):** *Settings → Integrations → UI plugins →
 **FoxESS***, or *Settings → Devices → <inverter> → FoxESS → Software update*. The page shows the installed and the available
 version and has a button to install it. The update channel can be chosen there:
@@ -179,6 +181,9 @@ version and has a button to install it. The update channel can be chosen there:
 |---|---|
 | **Stable** (default) | the latest release, only when it is newer than the installed one |
 | **Develop** | the development state, whenever it has new commits (for testing; back: choose Stable → **Back to stable**, from v0.8.0 on) |
+
+> **Remote Console:** after every update **reload the page in the browser** (F5). The browser keeps
+> the old GUI pages until then, so new pages and settings are missing.
 
 Choosing the channel and installing need the access level **Installer** (user and installer
 password of the GX device); checking works for everyone. The service checks GitHub once a day

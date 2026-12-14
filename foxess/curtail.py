@@ -43,6 +43,7 @@ SETTING_UNTESTED = "/Settings/FoxEssMicro/PowerLimitUntested"
 INPUTS = 4                 # GX devices have 2 (Ekrano, Cerbo-S) to 4 (Cerbo) digital inputs
 GENERIC_IO = 10            # dbus-digitalinputs input type "Generic I/O"
 POLL = 1                   # seconds between two looks at the input
+STARTUP_GRACE = 15         # seconds after the start before an unreadable input is reported
 RETRY = 30                 # seconds before a failed command is repeated
 
 STATE_OFF = 0              # curtailment switched off
@@ -415,6 +416,7 @@ class CurtailService:
         from settingsdevice import SettingsDevice  # noqa: PLC0415
 
         self.GLib, self.svc, self.bus = GLib, svc, bus
+        self.started = time.monotonic()
         wanted = dict(self.SETTINGS)
         for i, serial in enumerate(self.core.inverters):
             key = f"limit{i}"
@@ -455,6 +457,8 @@ class CurtailService:
         level = None
         if input_type == GENERIC_IO:
             level = self._value(f"com.victronenergy.digitalinput.input_{n}", "/InputState")
+        if level is None and time.monotonic() - self.started < STARTUP_GRACE:
+            return True                 # digital inputs may still be starting (after a reboot)
         # GX inputs are pulled up: a closed contact reads 0
         self.core.set_contact(None if level is None else level == 0)
         return True

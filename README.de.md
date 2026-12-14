@@ -178,6 +178,8 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 
 ### Updates
 
+Was sich in jeder Version geändert hat: [CHANGELOG.md](CHANGELOG.md).
+
 **Aus der Oberfläche (Remote Console oder GX-Display):** *Einstellungen → Integrationen →
 UI-Plugins → **FoxESS***, oder *Einstellungen → Geräte → <Wechselrichter> → FoxESS → Software-Update*. Die Seite zeigt installierte und
 verfügbare Version und hat einen Knopf zum Installieren. Dort lässt sich auch der Update-Kanal
@@ -187,6 +189,9 @@ wählen:
 |---|---|
 | **Stable** (Standard) | das neueste Release, nur wenn es neuer ist als das installierte |
 | **Develop** | den Entwicklungsstand, sobald er neue Commits hat (zum Testen; zurück: Stable wählen → **Zurück zu Stable**, ab v0.8.0) |
+
+> **Remote Console:** nach jedem Update **die Seite im Browser neu laden** (F5). Bis dahin zeigt der
+> Browser die alten Seiten, neue Seiten und Einstellungen fehlen.
 
 Kanal wählen und Installieren brauchen die Zugriffsstufe **Installer** (Benutzer- und
 Installateur-Passwort des GX-Geräts), Prüfen geht für alle. Der Dienst schaut einmal täglich auf

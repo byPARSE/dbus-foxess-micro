@@ -93,7 +93,7 @@ Page {
 			ListText {
 				text: CommonWords.status
 				secondaryText: root.stateText(root.updState)
-				caption: message.valid ? message.value : ""
+				caption: (message.valid ? message.value : "") + (root.updState === 3 ? "\n" + qsTrId("foxessmicro_reload_hint") : "")
 				preferredVisible: root.running
 			}
 
@@ -109,8 +109,9 @@ Page {
 				text: root.develop ? qsTrId("foxessmicro_install_develop")
 						: root.backToStable ? qsTrId("foxessmicro_back_to_stable") : qsTrId("foxessmicro_install_update")
 				secondaryText: root.withCommit(available.value, availableCommit)
-				caption: root.develop ? qsTrId("foxessmicro_develop_warning")
-					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint")
+				caption: (root.develop ? qsTrId("foxessmicro_develop_warning")
+					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint"))
+					+ "\n" + qsTrId("foxessmicro_reload_hint")
 				writeAccessLevel: VenusOS.User_AccessType_Installer
 				preferredVisible: root.canInstall
 				onClicked: installCmd.setValue(1)

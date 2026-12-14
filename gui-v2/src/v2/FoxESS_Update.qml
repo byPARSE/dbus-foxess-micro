@@ -93,7 +93,7 @@ PluginPage {
 			dataItem.serviceType: "foxessmicro"
 			dataItem.path: "/Update/State"
 			secondaryText: root.stateText(root.updState)
-			caption: message.dataItem.valid ? message.dataItem.value : ""
+			caption: (message.dataItem.valid ? message.dataItem.value : "") + (root.updState === 3 ? "\n" + qsTrId("foxessmicro_reload_hint") : "")
 			preferredVisible: root.running
 		}
 
@@ -109,8 +109,9 @@ PluginPage {
 			text: root.develop ? qsTrId("foxessmicro_install_develop")
 					: root.backToStable ? qsTrId("foxessmicro_back_to_stable") : qsTrId("foxessmicro_install_update")
 			secondaryText: root.withCommit(available.dataItem.value, availableCommit)
-			caption: root.develop ? qsTrId("foxessmicro_develop_warning")
-					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint")
+			caption: (root.develop ? qsTrId("foxessmicro_develop_warning")
+					: root.backToStable ? qsTrId("foxessmicro_back_to_stable_hint") : qsTrId("foxessmicro_install_hint"))
+					+ "\n" + qsTrId("foxessmicro_reload_hint")
 			writeAccessLevel: PluginAccessLevel.Installer
 			preferredVisible: root.canInstall
 			onClicked: installCmd.dataItem.setValue(1)
