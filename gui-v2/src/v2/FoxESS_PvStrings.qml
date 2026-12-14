@@ -25,6 +25,27 @@ PluginDevicePage {
 			preferredVisible: root.isFox && updInstalled.dataItem.valid
 		}
 
+		PluginListNavigation {
+			text: qsTrId("foxessmicro_curtail_title")
+			secondaryText: !curState.dataItem.valid ? ""
+					: curState.dataItem.value === 2 ? qsTrId("foxessmicro_curtail_active").arg(curPower.dataItem.value)
+					: curState.dataItem.value === 1 ? qsTrId("foxessmicro_curtail_standby")
+					: curState.dataItem.value === 3 ? qsTrId("foxessmicro_curtail_no_input")
+					: qsTrId("foxessmicro_curtail_off")
+			pageUrl: Qt.resolvedUrl("FoxESS_Curtail.qml")
+			preferredVisible: root.isFox && curState.dataItem.valid
+		}
+
+		PluginListText {
+			id: limitPct
+			text: qsTrId("foxessmicro_power_limit")
+			dataItem.uid: root.pathUid("/PowerLimit/Percent")
+			secondaryText: dataItem.valid ? dataItem.value + " %" : "--"
+			caption: limitSupported.dataItem.valid && limitSupported.dataItem.value === 0
+					? qsTrId("foxessmicro_power_limit_readonly") : ""
+			preferredVisible: root.isFox && dataItem.valid
+		}
+
 		PluginListText {
 			id: processName
 			text: processName.dataItem.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
@@ -157,5 +178,8 @@ PluginDevicePage {
 			dataItem.path: "/Update/IsNewer"
 			preferredVisible: false
 		}
+		PluginListText { id: curState; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/State"; preferredVisible: false }
+		PluginListText { id: curPower; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/Power"; preferredVisible: false }
+		PluginListText { id: limitSupported; dataItem.uid: root.pathUid("/PowerLimit/Supported"); preferredVisible: false }
 	}
 }

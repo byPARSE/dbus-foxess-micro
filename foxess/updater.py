@@ -359,27 +359,16 @@ class UpdateCore:
 
 
 class UpdateService:
-    """dbus side: com.victronenergy.foxessmicro + the channel setting."""
+    """dbus side: the /Update paths of com.victronenergy.foxessmicro + the channel setting.
+
+    add_paths() before the service is registered, start() afterwards.
+    """
 
     def __init__(self, auto_check: bool = True) -> None:
-        from gi.repository import GLib
-        from vedbus import VeDbusService  # noqa: PLC0415
+        self.auto_check = auto_check
+        self.svc = None
 
-        from .victron import _claim, _new_bus
-
-        self.GLib = GLib
-        bus = _new_bus()
-        try:
-            svc = VeDbusService(SERVICE_NAME, bus=bus, register=False)
-            late = True
-        except TypeError:
-            svc = _claim(lambda: VeDbusService(SERVICE_NAME, bus=bus), SERVICE_NAME, bus)
-            late = False
-        self.svc = svc
-        svc.add_path("/Mgmt/ProcessName", "dbus-foxess-micro")
-        svc.add_path("/Mgmt/ProcessVersion", __version__)
-        svc.add_path("/Mgmt/Connection", "GitHub " + REPO)
-        svc.add_path("/DeviceInstance", 0)   # MQTT topic N/<id>/foxessmicro/0/...
+    def add_paths(self, svc) -> None:
         for path, value in (("/Update/Installed", __version__), ("/Update/InstalledCommit", ""),
                             ("/Update/Channel", 0), ("/Update/Available", ""), ("/Update/AvailableCommit", ""),
                             ("/Update/IsNewer", 0), ("/Update/IsSwitch", 0), ("/Update/LastCheck", 0), ("/Update/State", STATE_IDLE),
@@ -387,9 +376,11 @@ class UpdateService:
             svc.add_path(path, value)
         svc.add_path("/Update/Check", 0, writeable=True, onchangecallback=self._on_write)
         svc.add_path("/Update/Install", 0, writeable=True, onchangecallback=self._on_write)
-        if late:
-            _claim(svc.register, SERVICE_NAME, bus)
 
+    def start(self, svc, bus) -> None:
+        from gi.repository import GLib
+
+        self.GLib, self.svc = GLib, svc
         self.core = UpdateCore(self._publish, in_main=self._in_main)
         self.settings = None
         try:
@@ -403,7 +394,7 @@ class UpdateService:
 
         if self.core.poll_result():
             GLib.timeout_add_seconds(RESULT_POLL, self.core.poll_result)
-        if auto_check:   # check() does nothing while an update runs
+        if self.auto_check:   # check() does nothing while an update runs
             GLib.timeout_add_seconds(60, self._auto_check)                  # first check soon after start
             GLib.timeout_add_seconds(CHECK_INTERVAL, self._auto_check_repeat)
 

@@ -89,6 +89,39 @@ Widget**, dann den FoxESS-PV-Wechselrichter und seine Tracker-Werte wählen (bis
 Widget, z. B. ein Widget für die Leistung aller Eingänge und eins für die Spannungen).
 Getestet mit einem Ekrano GX (Venus OS 3.86).
 
+### Einspeisebegrenzung (§9 EEG) *(develop, experimentell)*
+
+Die Steuerbox des Netzbetreibers (Rundsteuerempfänger / FNN-Steuerbox) fordert eine
+Einspeisebegrenzung an, indem sie einen Kontakt schließt. Victrons eigene §9-Funktion (Kontakt
+auf **AUX1** des ersten MultiPlus-II) unterbindet nur die Einspeisung von **DC-gekoppelter** PV.
+AC-gekoppelte Wechselrichter wie die FoxESS speisen weiter. Mit dieser Funktion regelt der Dienst
+auch sie ab:
+
+1. Den Kontakt der Steuerbox auf AUX1 des MultiPlus **und** auf einen Digitaleingang des GX legen
+   (Cerbo GX: 4, Ekrano GX / Cerbo-S: 2). Am besten über ein **Koppelrelais mit zwei
+   potentialfreien Kontakten**, je einer pro Eingang, statt beide Eingänge parallel zu schalten.
+2. *Einstellungen → Integrationen → UI-Plugins → FoxESS → Einspeisebegrenzung (§9 EEG)*:
+   einschalten, den Digitaleingang wählen, ob ein **geschlossener** oder **offener** Kontakt
+   „abregeln“ bedeutet, und die **Gesamtleistung** aller FoxESS-Wechselrichter während der
+   Abregelung (0 W = keine Einspeisung).
+3. Der Eingang muss den Typ **Generic I/O** haben (Einstellungen → Integrationen → Digitale
+   Eingänge). Die Seite zeigt den Typ und hat einen Knopf zum Umstellen.
+
+Die Seite zeigt den Zustand (aus / bereit / **aktiv**), den Kontakt und die Grenze jedes
+Wechselrichters. Die Leistungsgrenze ist die Einstellung im Wechselrichter in % seiner
+Nennleistung; die Gesamtleistung wird im Verhältnis der Nennleistungen aufgeteilt. **Eine eigene,
+niedrigere Grenze eines Wechselrichters (z. B. 800 W) wird vorher gelesen und danach
+wiederhergestellt**, der Dienst hebt sie nie an.
+
+| Wechselrichter | Leistungsgrenze |
+|---|---|
+| M1 mit Firmware **1.80** oder neuer | wird gesetzt (geprüft von [foxess_local](https://github.com/040medien/foxess_local)) |
+| M1 älter als 1.80, **Q1** | wird nur gelesen und angezeigt (Seite *PV-Strings*); gesetzt erst, wenn es an so einem Gerät geprüft ist |
+
+Einstellungen: localsettings `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`.
+Zustand: `com.victronenergy.foxessmicro` `/Curtail/...`, pro Wechselrichter `/PowerLimit/Percent`
+und `/PowerLimit/Supported`. Jede Änderung steht im Log.
+
 ## Installation
 
 ### 1. Router einrichten
@@ -302,8 +335,8 @@ meldet der Dienst im Log, welcher Prozess ihn hält, und versucht es alle 30 s e
 
 - **Aktualisierung etwa alle 90 s.** So oft senden die Wechselrichter. Für schnelle Regelungen,
   etwa Nulleinspeisung, eignet sich das nicht.
-- **Nur lesend.** Eine Leistungsbegrenzung ist auf den Geräten möglich, hier aber (noch) nicht
-  umgesetzt.
+- **Leistungsbegrenzung** nur für die Einspeisebegrenzung (§9 EEG) oben, und gesetzt nur bei M1
+  ab Firmware 1.80; der Q1 wird vorerst nur gelesen.
 - **Fehlercodes:** Beim Q1 ist das Fehlerformat noch unbekannt, daher gibt es keine
   Fehlercodes, nur den Betriebszustand.
 - **Tagesertrag:** Den rechnet das Victron-System bzw. VRM aus dem Gesamtzähler.

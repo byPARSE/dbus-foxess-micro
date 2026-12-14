@@ -32,8 +32,10 @@ NAME_RETRY = 30
 class Manager:
     """Maps inverter serials to their Victron services. Runs in the main thread."""
 
-    def __init__(self, cfg: cfgmod.Config, service_factory, conflicts: dict[int, list[str]] | None = None) -> None:
+    def __init__(self, cfg: cfgmod.Config, service_factory, conflicts: dict[int, list[str]] | None = None,
+                 curtail=None) -> None:
         self.cfg = cfg
+        self.curtail = curtail           # CurtailService or None
         conflicts = conflicts or {}
         self.blocked = {inv.sn: inv for inv in cfg.inverters if inv.deviceinstance in conflicts}
         for inv in self.blocked.values():
@@ -59,6 +61,8 @@ class Manager:
             self.pending[inv.sn] = inv
             return False
         self.offline.add(inv.sn)
+        if self.curtail is not None:
+            self.curtail.add_inverter(inv.sn, inv.name, inv.maxpower, self.services[inv.sn])
         if self.pending.pop(inv.sn, None) is not None:
             log.info(t("main.name_free", section=inv.section))
         return True
@@ -80,12 +84,18 @@ class Manager:
 
     # callbacks (already marshalled to the main thread)
     def on_register(self, serial: str, peer: str) -> bool:
-        self._known(serial)
+        if self._known(serial) and self.curtail is not None:
+            self.curtail.core.session_started(serial)
         return False
 
     def on_info(self, serial: str, info: dict) -> bool:
         if self._known(serial):
             self.services[serial].set_info(info)
+            if self.curtail is not None:
+                from foxess.victron import rated_power
+                inv = self.services[serial].cfg
+                self.curtail.core.set_info(serial, info.get("model", ""), info.get("firmware", ""),
+                                           inv.maxpower or rated_power(info.get("model", "")))
         return False
 
     def on_telemetry(self, serial: str, tel) -> bool:
@@ -95,10 +105,15 @@ class Manager:
             if serial in self.offline:
                 self.offline.discard(serial)
                 log.info(t("main.data", name=self.services[serial].cfg.name))
+            if self.curtail is not None:
+                self.curtail.core.data_received(serial)
         return False
 
     def on_disconnect(self, serial: str) -> bool:
-        return False  # wait for stale_timeout; the inverter usually reconnects quickly
+        # values: wait for stale_timeout, the inverter usually reconnects quickly
+        if serial in self.services and self.curtail is not None:
+            self.curtail.core.disconnected(serial)
+        return False
 
     def check_stale(self) -> bool:
         now = time.monotonic()
@@ -178,7 +193,17 @@ def main() -> int:
         time.sleep(STARTUP_DELAY)
         conflicts = instance_conflicts([inv.deviceinstance for inv in cfg.inverters])
 
-    manager = Manager(cfg, Service, conflicts)
+    curtail = None
+    if not args.dry_run:
+        # Feed-in curtailment (§9 EEG) by a GX digital input; never fatal for the inverters
+        try:
+            from foxess.curtail import CurtailService
+
+            curtail = CurtailService(store=HERE.rstrip("/") + ".curtail.json")
+        except Exception as exc:  # noqa: BLE001
+            log.warning(t("cur.service_failed", error=exc), exc_info=True)
+
+    manager = Manager(cfg, Service, conflicts, curtail=curtail)
     if not manager.services and not manager.pending:
         log.error(t("main.none_registered"))
 
@@ -192,6 +217,8 @@ def main() -> int:
         on_disconnect=later(manager.on_disconnect),
     )
     srv = server.FoxServer(cfg.listen_host, cfg.listen_port, ssl_ctx, callbacks)
+    if curtail is not None:
+        curtail.server = srv
     srv.start()
     srv.ready.wait(10)
     if srv.error or not srv.is_alive():
@@ -225,11 +252,20 @@ def main() -> int:
 
         GLib.timeout_add_seconds(CONFLICT_RECHECK, recheck_conflicts)
 
-        # Update check and one-click update from the GUI; never fatal for the inverters
+        # com.victronenergy.foxessmicro: update check / one-click update from the GUI and
+        # the feed-in curtailment; never fatal for the inverters
         try:
             from foxess.updater import UpdateService
+            from foxess.victron import open_management_service
 
-            updater = UpdateService(auto_check=cfg.update_check)  # noqa: F841 - keeps the dbus service alive
+            updater = UpdateService(auto_check=cfg.update_check)
+            parts = [updater] + ([curtail] if curtail is not None else [])
+            mgmt_svc, mgmt_bus = open_management_service(parts)
+            for part in parts:
+                try:
+                    part.start(mgmt_svc, mgmt_bus)
+                except Exception as exc:  # noqa: BLE001
+                    log.warning(t("main.part_failed", part=type(part).__name__, error=exc), exc_info=True)
         except Exception as exc:  # noqa: BLE001
             log.warning(t("upd.service_failed", error=exc), exc_info=True)
     try:  # PyGObject >= 3.52

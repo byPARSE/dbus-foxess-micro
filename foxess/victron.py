@@ -53,6 +53,38 @@ def _new_bus():
 
 
 OWN_PREFIX = "com.victronenergy.pvinverter.foxess_"
+MGMT_SERVICE = "com.victronenergy.foxessmicro"   # update + feed-in curtailment (instance 0)
+
+
+def rated_power(model: str) -> int | None:
+    """Rated AC power from the model name: Q1-2400-E -> 2400."""
+    m = re.search(r"-(\d{3,5})", model or "")
+    return int(m.group(1)) if m else None
+
+
+def open_management_service(parts) -> tuple:
+    """com.victronenergy.foxessmicro: every part adds its paths, then it is registered.
+
+    Returns (service, bus); afterwards call part.start(service, bus).
+    """
+    from vedbus import VeDbusService  # noqa: PLC0415
+
+    bus = _new_bus()
+    try:
+        svc = VeDbusService(MGMT_SERVICE, bus=bus, register=False)
+        late = True
+    except TypeError:
+        svc = _claim(lambda: VeDbusService(MGMT_SERVICE, bus=bus), MGMT_SERVICE, bus)
+        late = False
+    svc.add_path("/Mgmt/ProcessName", "dbus-foxess-micro")
+    svc.add_path("/Mgmt/ProcessVersion", __version__)
+    svc.add_path("/Mgmt/Connection", "dbus-foxess-micro")
+    svc.add_path("/DeviceInstance", 0)   # MQTT topic N/<id>/foxessmicro/0/...
+    for part in parts:
+        part.add_paths(svc)
+    if late:
+        _claim(svc.register, MGMT_SERVICE, bus)
+    return svc, bus
 
 
 def used_device_instances(exclude_prefix: str = OWN_PREFIX) -> dict[int, list[str]]:
@@ -66,7 +98,7 @@ def used_device_instances(exclude_prefix: str = OWN_PREFIX) -> dict[int, list[st
         for name in names:
             if not name.startswith("com.victronenergy.") or name.startswith(exclude_prefix):
                 continue
-            if name == "com.victronenergy.foxessmicro":   # our own update service (instance 0)
+            if name == MGMT_SERVICE:   # our own update/curtailment service (instance 0)
                 continue
             try:
                 obj = bus.get_object(name, "/DeviceInstance", introspect=False)
@@ -186,6 +218,10 @@ class PvInverterService:
         # dbus / MQTT / Node-RED: per MPPT input values and temperature.
         # Inputs PV1..PV4 are /Pv/0../Pv/3, as Victron numbers trackers: vrmlogger
         # sends /Pv/0..3/V and /P of a pvinverter to VRM (custom widgets).
+        # Active power limit of the inverter (% of its rated power), as read or
+        # set by the feed-in curtailment (foxess/curtail.py); Supported = can be set.
+        svc.add_path("/PowerLimit/Percent", None, gettextcallback=_unit(" %"))
+        svc.add_path("/PowerLimit/Supported", 0)
         svc.add_path("/Temperature", None, gettextcallback=_C)
         svc.add_path("/Pv/Power", None, gettextcallback=_W)
         for i in range(strings):
@@ -205,10 +241,13 @@ class PvInverterService:
             if info.get("model"):
                 s["/HardwareVersion"] = info["model"]
                 s["/ProductName"] = f"FoxESS {info['model']}"
-                if self.cfg.maxpower is None:
-                    m = re.search(r"-(\d{3,5})", info["model"])
-                    if m:
-                        s["/Ac/MaxPower"] = int(m.group(1))
+                if self.cfg.maxpower is None and rated_power(info["model"]):
+                    s["/Ac/MaxPower"] = rated_power(info["model"])
+
+    def set_power_limit(self, percent, supported: int) -> None:
+        with self.svc as s:
+            s["/PowerLimit/Percent"] = percent
+            s["/PowerLimit/Supported"] = supported
 
     def update(self, tel: Telemetry) -> None:
         phases = ("L1", "L2", "L3") if self.cfg.phase == "3P" else (self.cfg.phase,)
@@ -276,3 +315,6 @@ class PrintService:
 
     def set_offline(self) -> None:
         log.info("[%s] offline", self.cfg.name)
+
+    def set_power_limit(self, percent, supported: int) -> None:
+        pass

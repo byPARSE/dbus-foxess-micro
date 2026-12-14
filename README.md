@@ -87,6 +87,36 @@ can build one in the portal: **Advanced → custom widget**, then choose the Fox
 and its tracker values (up to 6 per widget, e.g. one widget for the power of all inputs and
 one for the voltages). Tested with an Ekrano GX (Venus OS 3.86).
 
+### Feed-in limit (§9 EEG) *(develop, experimental)*
+
+In Germany the grid operator's control box (ripple control receiver / FNN Steuerbox) can order
+a feed-in limit by closing a contact. Victron's own §9 function (contact on **AUX1** of the first
+MultiPlus-II) only stops the feed-in of **DC-coupled** PV. AC-coupled inverters like the FoxESS
+keep feeding in. With this function the service limits them too:
+
+1. Wire the control box contact to AUX1 of the MultiPlus **and** to a digital input of the GX
+   (Cerbo GX: 4, Ekrano GX / Cerbo-S: 2). Best through a **coupling relay with two
+   potential-free contacts**, one for each input, instead of connecting both inputs in parallel.
+2. *Settings → Integrations → UI plugins → FoxESS → Feed-in limit (§9 EEG)*: switch it on,
+   choose the digital input, whether a **closed** or an **open** contact means "limit", and the
+   **total power** of all FoxESS inverters while limited (0 W = no feed-in).
+3. The input must have the type **Generic I/O** (Settings → Integrations → Digital inputs).
+   The page shows the type and has a button to change it.
+
+The page shows the state (off / ready / **active**), the contact and the limit of every
+inverter. The power limit is the inverter's own setting in % of its rated power; the total is
+split in proportion to the rated powers. **An inverter's own lower limit (e.g. 800 W) is read
+first and restored afterwards**, the service never raises it.
+
+| Inverter | Power limit |
+|---|---|
+| M1 with firmware **1.80** or newer | is set (verified by [foxess_local](https://github.com/040medien/foxess_local)) |
+| M1 older than 1.80, **Q1** | only read and shown (*PV strings* page); not set until it has been verified on such a device |
+
+Settings: localsettings `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`.
+State: `com.victronenergy.foxessmicro` `/Curtail/...`, per inverter `/PowerLimit/Percent` and
+`/PowerLimit/Supported`. Every change is logged.
+
 ## Installation
 
 ### 1. Set up the router
@@ -296,7 +326,8 @@ service logs which process holds it and retries every 30 s.
 
 - **Updates about every 90 s.** That is how often the inverters send. Not suitable for fast
   control loops such as zero feed-in.
-- **Read-only.** The devices support a power limit, but it is not implemented here (yet).
+- **Power limit** only for the feed-in limit (§9 EEG) above, and only set on M1 from firmware
+  1.80; Q1 is read only for now.
 - **Fault codes:** the Q1 fault format is still unknown, so there are no fault codes, only the
   operating state.
 - **Daily yield:** calculated by the Victron system / VRM from the lifetime counter.

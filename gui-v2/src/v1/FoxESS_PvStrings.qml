@@ -32,6 +32,24 @@ DeviceListPluginPage {
 				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Update.qml", {})
 			}
 
+			ListNavigation {
+				text: qsTrId("foxessmicro_curtail_title")
+				secondaryText: !curState.valid ? ""
+						: curState.value === 2 ? qsTrId("foxessmicro_curtail_active").arg(curPower.value)
+						: curState.value === 1 ? qsTrId("foxessmicro_curtail_standby")
+						: curState.value === 3 ? qsTrId("foxessmicro_curtail_no_input")
+						: qsTrId("foxessmicro_curtail_off")
+				preferredVisible: root.isFox && curState.valid
+				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Curtail.qml", {})
+			}
+
+			ListText {
+				text: qsTrId("foxessmicro_power_limit")
+				secondaryText: limitPct.valid ? limitPct.value + " %" : "--"
+				caption: limitSupported.valid && limitSupported.value === 0 ? qsTrId("foxessmicro_power_limit_readonly") : ""
+				preferredVisible: root.isFox && limitPct.valid
+			}
+
 			ListText {
 				text: processName.valid ? qsTrId("foxessmicro_no_data") : qsTrId("foxessmicro_waiting")
 				secondaryText: root.devUid.length > 0 ? root.devUid : qsTrId("foxessmicro_no_device")
@@ -94,6 +112,10 @@ DeviceListPluginPage {
 	VeQuickItem { id: updInstalled; uid: root.updSvc + "/Update/Installed" }
 	VeQuickItem { id: updAvailable; uid: root.updSvc + "/Update/Available" }
 	VeQuickItem { id: updIsNewer; uid: root.updSvc + "/Update/IsNewer" }
+	VeQuickItem { id: curState; uid: root.updSvc + "/Curtail/State" }
+	VeQuickItem { id: curPower; uid: root.updSvc + "/Curtail/Power" }
+	VeQuickItem { id: limitPct; uid: root.pathUid("/PowerLimit/Percent") }
+	VeQuickItem { id: limitSupported; uid: root.pathUid("/PowerLimit/Supported") }
 	VeQuickItem { id: processName; uid: root.devUid.length > 0 ? root.devUid + "/Mgmt/ProcessName" : "" }
 	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/0/V") }
 	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/0/I") }

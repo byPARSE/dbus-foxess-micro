@@ -198,3 +198,76 @@ class Bootstrap:
             self.step = 3
             return _reply(frame, 0x81, b"\x01")
         return None
+
+
+# --------------------------------------------------------------------------- #
+# Modbus commands inside 7f7f frames (power limit).
+#
+# The cloud sends Modbus PDUs in 7f7f frames with function byte 0xE2. The
+# "device" field of our own requests is 0x12 + 2 byte counter (LE) + 0xAA; the
+# inverter answers with the same field and bit 7 of the first byte set (0x92).
+# Same scheme as https://github.com/040medien/foxess_local (GPL-3.0), which
+# verified the power limit register 0xCA5A on M1 firmware 1.80+.
+# --------------------------------------------------------------------------- #
+
+COMMAND_FUNC = 0xE2
+REQUEST_TAG = 0x12
+RESPONSE_TAG = REQUEST_TAG | 0x80
+SESSION_MARKER = 0xAA
+MODBUS_UNIT = 0x01
+FN_READ_HOLDING = 0x03
+FN_WRITE_SINGLE = 0x06
+
+REG_POWER_LIMIT = 0xCA5A          # active power limit, % of rated power (0..100)
+
+
+def request_key(counter: int) -> bytes:
+    """Last three bytes of the device field of request number ``counter``."""
+    return (counter & 0xFFFF).to_bytes(2, "little") + bytes([SESSION_MARKER])
+
+
+def build_read_holding(key: bytes, address: int, count: int = 1) -> bytes:
+    pdu = bytes([MODBUS_UNIT, FN_READ_HOLDING]) + address.to_bytes(2, "big") + count.to_bytes(2, "big")
+    return make_frame(START_7F, bytes([REQUEST_TAG]) + key, COMMAND_FUNC, pdu, END_7F)
+
+
+def build_write_single(key: bytes, address: int, value: int) -> bytes:
+    pdu = bytes([MODBUS_UNIT, FN_WRITE_SINGLE]) + address.to_bytes(2, "big") + (value & 0xFFFF).to_bytes(2, "big")
+    return make_frame(START_7F, bytes([REQUEST_TAG]) + key, COMMAND_FUNC, pdu, END_7F)
+
+
+def response_key(frame: Frame) -> bytes | None:
+    """Key of the request this frame answers, or None if it is no answer to us."""
+    if frame.start != START_7F or len(frame.device) != 4 or frame.device[0] != RESPONSE_TAG:
+        return None
+    return frame.device[1:]
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    ok: bool
+    value: int | None = None     # register value (read) or the written value
+    error: str = ""              # "exception 0x02", "timeout", "not connected", ...
+
+
+def parse_response(frame: Frame, function: int) -> CommandResult:
+    """Decode the Modbus answer to a request of ``function``."""
+    p = frame.payload
+    if len(p) >= 3 and p[1] == (function | 0x80):
+        return CommandResult(False, error=f"exception 0x{p[2]:02x}")
+    if function == FN_READ_HOLDING and len(p) >= 5 and p[1] == FN_READ_HOLDING and p[2] >= 2 and len(p) >= 3 + p[2]:
+        return CommandResult(True, int.from_bytes(p[3:5], "big"))
+    if function == FN_WRITE_SINGLE and len(p) >= 2 and p[1] == FN_WRITE_SINGLE:
+        # most firmware echoes the request, some answer only "01 06"
+        return CommandResult(True, int.from_bytes(p[4:6], "big") if len(p) >= 6 else None)
+    return CommandResult(False, error="unexpected answer " + p.hex())
+
+
+def supports_power_limit(model: str, firmware: str) -> bool:
+    """Writing REG_POWER_LIMIT is verified on M1 with firmware 1.80 or newer only.
+
+    Q1 has its own firmware line; there the register is only read (never written)
+    until a Q1 owner has verified it.
+    """
+    m = re.search(r"(\d+)\.(\d+)", firmware or "")
+    return (model or "").upper().startswith("M1") and m is not None and (int(m[1]), int(m[2])) >= (1, 80)

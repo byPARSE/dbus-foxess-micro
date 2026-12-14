@@ -13,8 +13,8 @@ One plugin "FoxESS" in two variants, because gui-v2 changed its plugin API
 
 Both add the page "PV strings" to the device page of every device with product
 id 0xFFFF (Settings -> Devices -> <inverter>; it only shows data for
-dbus-foxess-micro inverters) and the page "Software update" under Settings ->
-Integrations -> UI plugins -> FoxESS.
+dbus-foxess-micro inverters) and the menu Settings -> Integrations -> UI plugins
+-> FoxESS with the pages "Software update" and "Feed-in limit (§9 EEG)".
 
 Needs Qt's rcc (qt6-base). Same output format as gui-v2's own
 tools/gui-v2-plugin-compiler.py. Instead of lupdate/lrelease (qt6-tools) the
@@ -85,13 +85,49 @@ TRANSLATIONS = {
     "foxessmicro_develop_warning": {
         "en": "Untested development state, for testing only. Back to releases: choose Stable and install.",
         "de": "Ungetesteter Entwicklungsstand, nur zum Testen. Zurück zu Releases: Stable wählen und installieren."},
+    # feed-in curtailment (§9 EEG)
+    "foxessmicro_curtail_title": {"en": "Feed-in limit (§9 EEG)", "de": "Einspeisebegrenzung (§9 EEG)"},
+    "foxessmicro_curtail_off": {"en": "Off", "de": "Aus"},
+    "foxessmicro_curtail_standby": {"en": "Ready, no signal", "de": "Bereit, kein Signal"},
+    "foxessmicro_curtail_active": {"en": "Active: %1 W", "de": "Aktiv: %1 W"},
+    "foxessmicro_curtail_no_input": {"en": "Input not readable", "de": "Eingang nicht lesbar"},
+    "foxessmicro_curtail_enable": {"en": "Limit FoxESS inverters", "de": "FoxESS-Wechselrichter abregeln"},
+    "foxessmicro_curtail_enable_hint": {
+        "en": "While the grid operator's control box switches the digital input, all FoxESS inverters are limited "
+              "to the power below. Wire the contact to AUX1 of the MultiPlus and, through a coupling relay, to a "
+              "digital input of the GX.",
+        "de": "Solange die Steuerbox des Netzbetreibers den Digitaleingang schaltet, werden alle FoxESS-"
+              "Wechselrichter auf die Leistung unten begrenzt. Den Kontakt auf AUX1 des MultiPlus und über ein "
+              "Koppelrelais auf einen Digitaleingang des GX legen."},
+    "foxessmicro_curtail_input": {"en": "Digital input", "de": "Digitaleingang"},
+    "foxessmicro_curtail_input_n": {"en": "Digital input %1", "de": "Digitaleingang %1"},
+    "foxessmicro_curtail_active_when": {"en": "Limit when the contact is", "de": "Abregeln, wenn Kontakt"},
+    "foxessmicro_contact_closed": {"en": "closed", "de": "geschlossen"},
+    "foxessmicro_contact_open": {"en": "open", "de": "offen"},
+    "foxessmicro_curtail_power": {"en": "Power while limited", "de": "Leistung bei Abregelung"},
+    "foxessmicro_curtail_power_hint": {
+        "en": "Total of all FoxESS inverters. 0 W = no feed-in. An inverter's own lower limit stays.",
+        "de": "Summe aller FoxESS-Wechselrichter. 0 W = keine Einspeisung. Eine eigene, niedrigere Grenze "
+              "eines Wechselrichters bleibt."},
+    "foxessmicro_curtail_contact": {"en": "Contact at digital input %1", "de": "Kontakt an Digitaleingang %1"},
+    "foxessmicro_curtail_type_hint": {
+        "en": "Input type is \"%1\". To be read it must be \"Generic I/O\".",
+        "de": "Eingangstyp ist „%1“. Zum Auslesen muss er „Generic I/O“ sein."},
+    "foxessmicro_curtail_set_generic": {"en": "Set digital input %1 to Generic I/O",
+                                        "de": "Digitaleingang %1 auf Generic I/O stellen"},
+    "foxessmicro_curtail_set": {"en": "Set", "de": "Umstellen"},
+    "foxessmicro_power_limit": {"en": "Power limit", "de": "Leistungsgrenze"},
+    "foxessmicro_power_limit_readonly": {
+        "en": "Read only: setting it is verified on M1 with firmware 1.80 or newer only.",
+        "de": "Nur gelesen: Setzen ist nur bei M1 ab Firmware 1.80 geprüft."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.3"     # raise when the pages change
+PLUGIN_VERSION = "1.4"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page
-SETTINGS_PAGE = "FoxESS_Update.qml"  # Settings -> Integrations -> UI plugins -> FoxESS
+SETTINGS_PAGE = "FoxESS_Settings.qml"  # Settings -> Integrations -> UI plugins -> FoxESS
+SUB_PAGES = ("FoxESS_Update.qml", "FoxESS_Curtail.qml")   # opened from both pages above
 PLUGINS = {
     "v1": {
         "page": PAGE,

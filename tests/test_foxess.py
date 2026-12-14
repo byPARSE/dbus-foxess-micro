@@ -230,15 +230,15 @@ class GuiPluginTest(unittest.TestCase):
                              f"{variant}/FoxESS.json is stale: run tools/build-gui-plugins.py")
             self.assertTrue(base64.b64decode(data["resource"]).startswith(b"qres"))
             settings, devicelist = data["integrations"]
-            self.assertEqual(settings, {"type": 1, "url": "qrc:/FoxESS/FoxESS_Update.qml"})
+            self.assertEqual(settings, {"type": 1, "url": "qrc:/FoxESS/FoxESS_Settings.qml"})
             self.assertEqual(devicelist["type"], 2)
             self.assertEqual(int(devicelist["productId"], 16), PRODUCT_ID)
             self.assertEqual(devicelist["url"], f"qrc:/FoxESS/{spec['page']}")
-            for f in (spec["page"], self.build.SETTINGS_PAGE):
+            for f in (spec["page"], self.build.SETTINGS_PAGE, *self.build.SUB_PAGES):
                 self.assertTrue(os.path.isfile(os.path.join(ROOT, "gui-v2", "src", variant, f)))
 
     def test_api_per_variant(self):
-        for name in (self.build.PAGE, self.build.SETTINGS_PAGE):
+        for name in (self.build.PAGE, self.build.SETTINGS_PAGE, *self.build.SUB_PAGES):
             stable, legacy = self.page("v2", name), self.page("v1", name)
             # gui-v2 1.4+ refuses pages based on the internal Page type
             self.assertIn("import Victron.GuiPlugins\n", stable)
@@ -253,17 +253,27 @@ class GuiPluginTest(unittest.TestCase):
                 for q in ("V", "I", "P"):
                     self.assertIn(f'"/Pv/{i}/{q}"', text)
             self.assertNotIn('"/Pv/4/', text)
-            upd = self.page(variant, self.build.SETTINGS_PAGE)
+            upd = self.page(variant, "FoxESS_Update.qml")
             for path in ("/Update/Installed", "/Update/Available", "/Update/Check", "/Update/Install",
                          "/Settings/FoxEssMicro/UpdateChannel"):
                 self.assertIn(path, upd)
+            cur = self.page(variant, "FoxESS_Curtail.qml")
+            from foxess.curtail import CurtailService
+            for key, (path, *_rest) in CurtailService.SETTINGS.items():
+                self.assertIn(path.rsplit("/", 1)[1], cur, key)
+            for path in ("/Curtail/State", "/Curtail/Contact", "/Curtail/InputType", "/Curtail/SetGenericIO"):
+                self.assertIn(path, cur)
+            menu = self.page(variant, self.build.SETTINGS_PAGE)
+            for sub in self.build.SUB_PAGES:
+                self.assertIn(sub, menu)
+                self.assertIn(sub, self.page(variant, self.build.PAGE))
 
     def test_translations(self):
         import re
         import struct
         used = set()
         for variant in self.build.PLUGINS:
-            for name in (self.build.PAGE, self.build.SETTINGS_PAGE):
+            for name in (self.build.PAGE, self.build.SETTINGS_PAGE, *self.build.SUB_PAGES):
                 used |= set(re.findall(r'qsTrId\("([^"]+)"\)', self.page(variant, name)))
         used.add(self.build.TITLE)
         for msg_id in used:
@@ -548,3 +558,261 @@ class UpdateCoreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandProtocolTest(unittest.TestCase):
+    def test_read_write_round_trip_with_fake_inverter(self):
+        regs = {protocol.REG_POWER_LIMIT: 80}
+        key = protocol.request_key(0xF001)
+        (req,) = protocol.extract_frames(bytearray(protocol.build_read_holding(key, protocol.REG_POWER_LIMIT)))
+        (ans,) = protocol.extract_frames(bytearray(fake_inverter.modbus_answer(req, regs)))
+        self.assertTrue(ans.valid_crc)
+        self.assertEqual(protocol.response_key(ans), key)
+        self.assertEqual(protocol.parse_response(ans, protocol.FN_READ_HOLDING), protocol.CommandResult(True, 80))
+
+        (req,) = protocol.extract_frames(bytearray(protocol.build_write_single(key, protocol.REG_POWER_LIMIT, 25)))
+        (ans,) = protocol.extract_frames(bytearray(fake_inverter.modbus_answer(req, regs)))
+        self.assertEqual(protocol.parse_response(ans, protocol.FN_WRITE_SINGLE), protocol.CommandResult(True, 25))
+        self.assertEqual(regs[protocol.REG_POWER_LIMIT], 25)
+
+        (req,) = protocol.extract_frames(bytearray(protocol.build_read_holding(key, 0x1234)))
+        (ans,) = protocol.extract_frames(bytearray(fake_inverter.modbus_answer(req, regs)))
+        res = protocol.parse_response(ans, protocol.FN_READ_HOLDING)
+        self.assertFalse(res.ok)
+        self.assertIn("exception", res.error)
+        # telemetry frames are no answers
+        (tel,) = protocol.extract_frames(bytearray(fake_inverter.telemetry(1, 0.0, 20)))
+        self.assertIsNone(protocol.response_key(tel))
+
+    def test_supported_models(self):
+        self.assertTrue(protocol.supports_power_limit("M1-800-E", "1.80"))
+        self.assertTrue(protocol.supports_power_limit("M1-1200-E", "2.03"))
+        self.assertFalse(protocol.supports_power_limit("M1-800-E", "1.77"))
+        self.assertFalse(protocol.supports_power_limit("Q1-2400-E", "1.90"))   # not verified on Q1
+        self.assertFalse(protocol.supports_power_limit("", ""))
+
+
+class CurtailCoreTest(unittest.TestCase):
+    """foxess/curtail.py with simulated inverters answering at once."""
+
+    def setUp(self):
+        from foxess import curtail
+        self.curtail = curtail
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = os.path.join(self.tmp.name, "curtail.json")
+        self.regs = {}          # serial -> register value
+        self.sent = []          # (serial, function, value)
+        self.published = {}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def send(self, serial, function, address, value, done):
+        self.assertEqual(address, protocol.REG_POWER_LIMIT)
+        self.sent.append((serial, function, value))
+        if serial not in self.regs:
+            done(protocol.CommandResult(False, error="timeout"))
+        elif function == protocol.FN_READ_HOLDING:
+            done(protocol.CommandResult(True, self.regs[serial]))
+        else:
+            self.regs[serial] = value
+            done(protocol.CommandResult(True, value))
+
+    def core(self):
+        c = self.curtail.CurtailCore(self.send, lambda p, v: self.published.__setitem__(p, v), store=self.store)
+        return c
+
+    def online(self, c, serial, name, model, firmware, maxpower):
+        if not any(i == serial for i in c.inverters):
+            c.add_inverter(serial, name, maxpower)
+        c.session_started(serial)
+        c.set_info(serial, model, firmware, maxpower)
+        c.data_received(serial)
+
+    def writes(self):
+        return [(s, v) for s, f, v in self.sent if f == protocol.FN_WRITE_SINGLE]
+
+    def test_curtail_and_restore_the_inverters_own_limit(self):
+        S = self.curtail
+        self.regs = {"A": 100, "B": 50}          # B: 1200 W model limited to 600 W by its owner
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        self.online(c, "B", "Carport", "M1-1200-E", "1.80", 1200)
+        self.assertEqual(self.writes(), [])       # only read, nothing written while switched off
+        self.assertEqual(c.state, S.STATE_OFF)
+
+        c.set_settings(S.Settings(enabled=True, input=1, active_when=S.ACTIVE_WHEN_CLOSED, power=600))
+        c.set_contact(False)                      # open: no signal
+        self.assertEqual(c.state, S.STATE_STANDBY)
+        self.assertEqual(self.writes(), [])
+
+        c.set_contact(True)                       # control box closes the contact
+        self.assertEqual(c.state, S.STATE_ACTIVE)
+        self.assertEqual(c.target_percent(), 30)  # 600 W of 2000 W
+        self.assertEqual(self.regs, {"A": 30, "B": 30})
+        self.assertEqual(self.published["/Curtail/Power"], 600)
+
+        c.set_contact(False)                      # signal gone: back to each own limit
+        self.assertEqual(self.regs, {"A": 100, "B": 50})
+        self.assertEqual(c.state, S.STATE_STANDBY)
+        n = len(self.sent)
+        c.step()
+        self.assertEqual(len(self.sent), n)       # nothing more to do
+
+    def test_limit_never_above_the_own_limit(self):
+        S = self.curtail
+        self.regs = {"A": 20}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 600))   # 75 % > own 20 %
+        c.set_contact(True)
+        self.assertEqual(self.writes(), [])
+        self.assertEqual(self.regs["A"], 20)
+
+    def test_q1_is_read_but_never_written(self):
+        S = self.curtail
+        self.regs = {"Q": 100}
+        c = self.core()
+        self.online(c, "Q", "Dach", "Q1-2400-E", "1.90", 2400)
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 0))
+        c.set_contact(True)
+        self.assertEqual(self.writes(), [])
+        self.assertIn((("Q", protocol.FN_READ_HOLDING, 1)), self.sent)
+        self.assertIn("Q1-2400-E", self.published["/Curtail/Message"])
+        self.assertIsNone(c.target_percent())
+
+    def test_restart_while_curtailed_keeps_the_base(self):
+        S = self.curtail
+        self.regs = {"A": 100}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 200))
+        c.set_contact(True)
+        self.assertEqual(self.regs["A"], 25)
+
+        c2 = self.core()                          # service restarted, inverter still at 25 %
+        self.online(c2, "A", "Garage", "M1-800-E", "1.80", 800)
+        c2.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 200))
+        c2.set_contact(False)
+        self.assertEqual(self.regs["A"], 100)     # the stored base, not the 25 % found
+
+    def test_switched_off_while_curtailed_restores(self):
+        S = self.curtail
+        self.regs = {"A": 100}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        c.set_settings(S.Settings(True, 2, S.ACTIVE_WHEN_OPEN, 400))
+        c.set_contact(False)                      # open contact = signal with ActiveWhen open
+        self.assertEqual(self.regs["A"], 50)
+        c.set_settings(S.Settings(False, 2, S.ACTIVE_WHEN_OPEN, 400))
+        self.assertEqual(self.regs["A"], 100)
+
+    def test_unreadable_input_and_offline_inverter(self):
+        S = self.curtail
+        self.regs = {"A": 100}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 0))
+        c.set_contact(None)
+        self.assertEqual(c.state, S.STATE_NO_INPUT)
+        self.assertEqual(self.writes(), [])
+
+        c.disconnected("A")
+        c.set_contact(True)                       # signal while the inverter is away
+        self.assertEqual(self.writes(), [])
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)   # back: read, then limit
+        self.assertEqual(self.regs["A"], 0)
+
+    def test_failed_write_is_retried_later(self):
+        S = self.curtail
+        now = [0.0]
+        c = self.curtail.CurtailCore(self.send, lambda p, v: None, store=self.store, now=lambda: now[0])
+        self.regs = {"A": 100}
+        c.add_inverter("A", "Garage", 800)
+        c.session_started("A")
+        c.set_info("A", "M1-800-E", "1.80", 800)
+        c.data_received("A")
+        del self.regs["A"]                        # inverter stops answering
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 400))
+        c.set_contact(True)
+        self.assertEqual(c.inverters["A"].error, "timeout")
+        n = len(self.sent)
+        c.step()
+        self.assertEqual(len(self.sent), n)       # waits RETRY seconds
+        self.regs["A"] = 100
+        now[0] += S.RETRY + 1
+        c.step()
+        self.assertEqual(self.regs["A"], 50)
+
+
+class ServerCommandTest(unittest.TestCase):
+    """FoxServer.command() against the simulated inverter over TLS."""
+
+    def test_read_and_write_over_tls(self):
+        import shutil
+        import socket
+        import ssl
+        import threading
+        from foxess import server
+        if not shutil.which("openssl"):
+            self.skipTest("openssl missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = os.path.join(tmp, "c.pem"), os.path.join(tmp, "k.pem")
+            server.ensure_certificate(cert, key)
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            registered = threading.Event()
+            srv = server.FoxServer("127.0.0.1", port, server.make_ssl_context(cert, key),
+                                   server.Callbacks(on_telemetry=lambda s, t: registered.set()))
+            srv.start()
+            self.assertTrue(srv.ready.wait(5))
+
+            regs = {protocol.REG_POWER_LIMIT: 100}
+            stop = threading.Event()
+
+            def inverter():
+                ctx = ssl.create_default_context()
+                ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+                with socket.create_connection(("127.0.0.1", port)) as raw, ctx.wrap_socket(raw) as s:
+                    s.settimeout(0.2)
+                    buf = bytearray()
+                    for frame in (fake_inverter.registration("S1"), fake_inverter.short_frame(17),
+                                  fake_inverter.short_frame(14)):
+                        s.sendall(frame)
+                        while not protocol.extract_frames(buf):
+                            try:
+                                buf.extend(s.recv(4096))
+                            except socket.timeout:
+                                pass
+                    s.sendall(fake_inverter.telemetry(1, 0.0, 20))
+                    while not stop.is_set():
+                        try:
+                            buf.extend(s.recv(4096))
+                        except socket.timeout:
+                            continue
+                        for f in protocol.extract_frames(buf):
+                            ans = fake_inverter.modbus_answer(f, regs)
+                            if ans:
+                                s.sendall(ans)
+
+            th = threading.Thread(target=inverter, daemon=True)
+            th.start()
+            self.assertTrue(registered.wait(5))
+
+            def call(function, value):
+                box, ev = [], threading.Event()
+                srv.command("S1", function, protocol.REG_POWER_LIMIT, value, lambda r: (box.append(r), ev.set()))
+                self.assertTrue(ev.wait(5))
+                return box[0]
+
+            self.assertEqual(call(protocol.FN_READ_HOLDING, 1), protocol.CommandResult(True, 100))
+            self.assertEqual(call(protocol.FN_WRITE_SINGLE, 40), protocol.CommandResult(True, 40))
+            self.assertEqual(regs[protocol.REG_POWER_LIMIT], 40)
+            box, ev = [], threading.Event()
+            srv.command("unknown", protocol.FN_READ_HOLDING, protocol.REG_POWER_LIMIT, 1,
+                        lambda r: (box.append(r), ev.set()))
+            self.assertTrue(ev.wait(5))
+            self.assertEqual(box[0].error, "not connected")
+            stop.set()
+            th.join(2)

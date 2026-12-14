@@ -26,6 +26,7 @@ log = logging.getLogger("foxess.server")
 
 READ_TIMEOUT = 600          # close sessions silent for 10 minutes
 HANDSHAKE_TIMEOUT = 30
+COMMAND_TIMEOUT = 15        # seconds to wait for the answer to a Modbus command
 MAX_SESSIONS = 64
 TLS_CIPHERS = "ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
 
@@ -45,6 +46,8 @@ class _Session:
     model: str = ""
     bootstrap: protocol.Bootstrap = field(default_factory=protocol.Bootstrap)
     buffer: bytearray = field(default_factory=bytearray)
+    writer: asyncio.StreamWriter | None = None
+    pending: dict = field(default_factory=dict)   # request key -> (function, future)
 
 
 def ensure_certificate(certfile: str, keyfile: str) -> None:
@@ -100,6 +103,9 @@ class FoxServer(threading.Thread):
         self.ssl_context = ssl_context
         self.cb = callbacks
         self._sessions = 0
+        self._by_serial: dict[str, _Session] = {}
+        self._counter = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
         self.ready = threading.Event()
         self.error: BaseException | None = None
 
@@ -113,6 +119,7 @@ class FoxServer(threading.Thread):
             self.ready.set()
 
     async def _main(self) -> None:
+        self._loop = asyncio.get_running_loop()
         server = await asyncio.start_server(
             self._handle,
             self.host,
@@ -136,7 +143,7 @@ class FoxServer(threading.Thread):
             writer.close()
             return
         self._sessions += 1
-        session = _Session(peer=peer)
+        session = _Session(peer=peer, writer=writer)
         _enable_keepalive(writer)
         log.debug(t("srv.connect", peer=peer))
         try:
@@ -159,6 +166,11 @@ class FoxServer(threading.Thread):
             log.exception(t("srv.unexpected", peer=peer))
         finally:
             self._sessions -= 1
+            for _, fut in session.pending.values():
+                if not fut.done():
+                    fut.set_result(protocol.CommandResult(False, error="connection closed"))
+            if session.serial and self._by_serial.get(session.serial) is session:
+                del self._by_serial[session.serial]
             try:
                 writer.close()
                 await asyncio.wait_for(writer.wait_closed(), 5)
@@ -173,10 +185,18 @@ class FoxServer(threading.Thread):
             log.debug(t("srv.bad_crc", peer=session.peer))
             return
 
+        key = protocol.response_key(frame)
+        if key is not None and key in session.pending:
+            function, fut = session.pending[key]
+            if not fut.done():
+                fut.set_result(protocol.parse_response(frame, function))
+            return
+
         if protocol.is_registration(frame):
             serial = protocol.registration_serial(frame)
             if serial:
                 session.serial = serial
+                self._by_serial[serial] = session      # a reconnect replaces the old session
                 log.info(t("srv.registered", serial=serial, peer=session.peer))
                 self.cb.on_register(serial, session.peer)
 
@@ -200,3 +220,46 @@ class FoxServer(threading.Thread):
                 log.warning(t("srv.bad_telemetry", serial=session.serial, error=exc))
                 return
             self.cb.on_telemetry(session.serial, tel)
+
+    # ------------------------------------------------------------------ #
+    # Modbus commands (thread safe: may be called from any thread)
+    # ------------------------------------------------------------------ #
+    def command(self, serial: str, function: int, address: int, value: int,
+                done: Callable[[protocol.CommandResult], None]) -> None:
+        """Send a Modbus read (value = count) or write-single to an inverter.
+
+        ``done`` is called with a CommandResult from the server thread.
+        """
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            done(protocol.CommandResult(False, error="server not running"))
+            return
+        asyncio.run_coroutine_threadsafe(self._command(serial, function, address, value, done), loop)
+
+    async def _command(self, serial, function, address, value, done) -> None:
+        session = self._by_serial.get(serial)
+        if session is None or session.writer is None or session.writer.is_closing():
+            done(protocol.CommandResult(False, error="not connected"))
+            return
+        if not session.bootstrap.done:
+            done(protocol.CommandResult(False, error="session not ready"))
+            return
+        key = protocol.request_key(self._counter)
+        self._counter = (self._counter + 1) & 0xFFFF
+        build = protocol.build_read_holding if function == protocol.FN_READ_HOLDING else protocol.build_write_single
+        fut = asyncio.get_running_loop().create_future()
+        session.pending[key] = (function, fut)
+        try:
+            session.writer.write(build(key, address, value))
+            await session.writer.drain()
+            result = await asyncio.wait_for(fut, COMMAND_TIMEOUT)
+        except asyncio.TimeoutError:
+            result = protocol.CommandResult(False, error="timeout")
+        except (ConnectionError, ssl.SSLError, OSError) as exc:
+            result = protocol.CommandResult(False, error=str(exc) or type(exc).__name__)
+        finally:
+            session.pending.pop(key, None)
+        try:
+            done(result)
+        except Exception:  # noqa: BLE001
+            log.exception(t("srv.unexpected", peer=session.peer))

@@ -4,6 +4,10 @@
     python3 tools/fake_inverter.py --host <cerbo-ip> --serial 66QTEST0001 --power 20 --interval 10
 
 Defaults: 20 W, energy counter starting at 0 kWh (keeps VRM statistics clean).
+
+It answers Modbus reads and writes of the power limit register 0xCA5A like an
+M1 with firmware 1.80 (e.g. --model M1-800-E --firmware 1.80 --limit 100) and
+lowers its power when the limit is below it.
 """
 
 from __future__ import annotations
@@ -11,6 +15,8 @@ from __future__ import annotations
 import argparse
 import os
 import random
+import re
+import select
 import socket
 import ssl
 import sys
@@ -69,6 +75,24 @@ def telemetry(seq: int, energy_kwh: float, ac_power: float | None = None) -> byt
     return protocol.make_frame(protocol.START_7E, protocol.DEVICE_TELEMETRY, 0, bytes(p), protocol.END_7E)
 
 
+def modbus_answer(frame: protocol.Frame, registers: dict[int, int]) -> bytes | None:
+    """Answer a Modbus request of the service (7f7f, device 0x12...) like the inverter."""
+    if frame.start != protocol.START_7F or frame.device[0] != protocol.REQUEST_TAG or len(frame.payload) < 6:
+        return None
+    unit, fn = frame.payload[0], frame.payload[1]
+    addr = int.from_bytes(frame.payload[2:4], "big")
+    word = int.from_bytes(frame.payload[4:6], "big")
+    if fn == protocol.FN_READ_HOLDING and addr in registers:
+        pdu = bytes([unit, fn, 2]) + registers[addr].to_bytes(2, "big")
+    elif fn == protocol.FN_WRITE_SINGLE and addr in registers and 0 <= word <= 100:
+        registers[addr] = word
+        pdu = frame.payload[:6]                     # echo, as the firmware does
+    else:
+        pdu = bytes([unit, fn | 0x80, 0x02])        # illegal data address
+    device = bytes([protocol.RESPONSE_TAG]) + frame.device[1:]
+    return protocol.make_frame(protocol.START_7F, device, protocol.COMMAND_FUNC, pdu, protocol.END_7F)
+
+
 def short_frame(total_len: int) -> bytes:
     """Bootstrap step frames are identified by their total length (17 / 14)."""
     return protocol.make_frame(protocol.START_7E, DEV, 0x20, b"\x00" * (total_len - 13), protocol.END_7E)
@@ -80,6 +104,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=14431)
     ap.add_argument("--serial", default="66QTEST0001")
     ap.add_argument("--model", default="Q1-2400-E")
+    ap.add_argument("--firmware", default="1.22")
+    ap.add_argument("--limit", type=int, default=100, help="power limit register 0xCA5A in %% (default 100)")
     ap.add_argument("--interval", type=float, default=5)
     ap.add_argument("--count", type=int, default=0, help="0 = endless")
     ap.add_argument("--power", type=float, default=20, help="AC power in W (default 20 W)")
@@ -107,14 +133,35 @@ def main() -> None:
         expect_reply("ACK 2")
         s.sendall(short_frame(14))
         expect_reply("ACK 3")
-        s.sendall(product_info(a.model, "1.22"))
+        s.sendall(product_info(a.model, a.firmware))
+        registers = {protocol.REG_POWER_LIMIT: a.limit}
+        m = re.search(r"-(\d{3,5})", a.model)
+        rated = int(m.group(1)) if m else 100000
+
+        def serve(seconds: float) -> None:
+            """Wait, answering the service's Modbus commands meanwhile."""
+            end = time.monotonic() + seconds
+            while (left := end - time.monotonic()) > 0:
+                if not s.pending() and not select.select([s], [], [], left)[0]:
+                    continue
+                data = s.recv(4096)
+                if not data:
+                    raise ConnectionError("closed by the service")
+                buf.extend(data)
+                for f in protocol.extract_frames(buf):
+                    answer = modbus_answer(f, registers)
+                    if answer:
+                        s.sendall(answer)
+                        print(f"  <> modbus {f.payload.hex(' ')} -> limit {registers[protocol.REG_POWER_LIMIT]} %")
+
         energy, seq, n = a.energy, 0, 0
         while a.count == 0 or n < a.count:
             seq, n = seq + 1, n + 1
-            s.sendall(telemetry(seq, energy, a.power))
-            print(f"  -> telemetry #{seq}: ~{a.power:.0f} W, counter {energy:.4f} kWh")
-            energy += a.power * a.interval / 3_600_000  # W * s -> kWh
-            time.sleep(a.interval)
+            power = min(a.power, rated * registers[protocol.REG_POWER_LIMIT] / 100)
+            s.sendall(telemetry(seq, energy, power))
+            print(f"  -> telemetry #{seq}: ~{power:.0f} W, counter {energy:.4f} kWh")
+            energy += power * a.interval / 3_600_000  # W * s -> kWh
+            serve(a.interval)
 
 
 if __name__ == "__main__":
