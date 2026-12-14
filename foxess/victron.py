@@ -221,7 +221,8 @@ class PvInverterService:
         # Active power limit of the inverter (% of its rated power), as read or
         # set by the feed-in curtailment (foxess/curtail.py); Supported = can be set.
         svc.add_path("/PowerLimit/Percent", None, gettextcallback=_unit(" %"))
-        svc.add_path("/PowerLimit/Supported", 0)
+        svc.add_path("/PowerLimit/Supported", 0)    # 0 only read, 1 verified, 2 experimental
+        svc.add_path("/PowerLimit/Original", None, gettextcallback=_unit(" %"))
         svc.add_path("/Temperature", None, gettextcallback=_C)
         svc.add_path("/Pv/Power", None, gettextcallback=_W)
         for i in range(strings):
@@ -244,10 +245,11 @@ class PvInverterService:
                 if self.cfg.maxpower is None and rated_power(info["model"]):
                     s["/Ac/MaxPower"] = rated_power(info["model"])
 
-    def set_power_limit(self, percent, supported: int) -> None:
+    def set_power_limit(self, percent, writable: int, original) -> None:
         with self.svc as s:
             s["/PowerLimit/Percent"] = percent
-            s["/PowerLimit/Supported"] = supported
+            s["/PowerLimit/Supported"] = writable
+            s["/PowerLimit/Original"] = original
 
     def update(self, tel: Telemetry) -> None:
         phases = ("L1", "L2", "L3") if self.cfg.phase == "3P" else (self.cfg.phase,)
@@ -316,5 +318,5 @@ class PrintService:
     def set_offline(self) -> None:
         log.info("[%s] offline", self.cfg.name)
 
-    def set_power_limit(self, percent, supported: int) -> None:
+    def set_power_limit(self, percent, writable: int, original) -> None:
         pass

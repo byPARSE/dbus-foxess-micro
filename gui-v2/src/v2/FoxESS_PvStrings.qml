@@ -12,6 +12,12 @@ PluginDevicePage {
 	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? serviceUid + path : "" }
 
+	// "75 % (~600 W)" for a power limit in % of the rated power
+	function percentText(pct) {
+		const max = maxPower.dataItem.valid ? maxPower.dataItem.value : 0
+		return pct + " %" + (max > 0 ? " (~" + Math.round(max * pct / 100) + " W)" : "")
+	}
+
 	//% "PV strings"
 	title: qsTrId("foxessmicro_pv_strings")
 
@@ -36,13 +42,29 @@ PluginDevicePage {
 			preferredVisible: root.isFox && curState.dataItem.valid
 		}
 
+		PluginListSpinBox {
+			text: qsTrId("foxessmicro_limit_permanent")
+			caption: qsTrId("foxessmicro_limit_permanent_hint").arg(limitOriginal.dataItem.valid
+					? root.percentText(limitOriginal.dataItem.value) : "--")
+			dataItem.serviceType: "settings"
+			dataItem.path: root.isFox && serial.dataItem.valid ? "/Settings/FoxEssMicro/Inverter/"
+					+ String(serial.dataItem.value).replace(/[^A-Za-z0-9_]/g, "_") + "/PowerLimit" : ""
+			suffix: "W"
+			from: 0
+			to: maxPower.dataItem.valid && maxPower.dataItem.value > 0 ? maxPower.dataItem.value : 100000
+			stepSize: 10
+			writeAccessLevel: PluginAccessLevel.Installer
+			preferredVisible: root.isFox && serial.dataItem.valid
+		}
+
 		PluginListText {
 			id: limitPct
 			text: qsTrId("foxessmicro_power_limit")
 			dataItem.uid: root.pathUid("/PowerLimit/Percent")
-			secondaryText: dataItem.valid ? dataItem.value + " %" : "--"
-			caption: limitSupported.dataItem.valid && limitSupported.dataItem.value === 0
-					? qsTrId("foxessmicro_power_limit_readonly") : ""
+			secondaryText: dataItem.valid ? root.percentText(dataItem.value) : "--"
+			caption: !limitSupported.dataItem.valid ? ""
+					: limitSupported.dataItem.value === 0 ? qsTrId("foxessmicro_power_limit_readonly")
+					: limitSupported.dataItem.value === 2 ? qsTrId("foxessmicro_power_limit_experimental") : ""
 			preferredVisible: root.isFox && dataItem.valid
 		}
 
@@ -181,5 +203,8 @@ PluginDevicePage {
 		PluginListText { id: curState; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/State"; preferredVisible: false }
 		PluginListText { id: curPower; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Curtail/Power"; preferredVisible: false }
 		PluginListText { id: limitSupported; dataItem.uid: root.pathUid("/PowerLimit/Supported"); preferredVisible: false }
+		PluginListText { id: limitOriginal; dataItem.uid: root.pathUid("/PowerLimit/Original"); preferredVisible: false }
+		PluginListText { id: serial; dataItem.uid: root.pathUid("/Serial"); preferredVisible: false }
+		PluginListText { id: maxPower; dataItem.uid: root.pathUid("/Ac/MaxPower"); preferredVisible: false }
 	}
 }

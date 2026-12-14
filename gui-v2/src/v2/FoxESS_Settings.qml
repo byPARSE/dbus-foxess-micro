@@ -33,6 +33,15 @@ PluginPage {
 			preferredVisible: curState.dataItem.valid
 		}
 
+		PluginListSwitch {
+			text: qsTrId("foxessmicro_untested")
+			caption: qsTrId("foxessmicro_untested_hint")
+			dataItem.serviceType: "settings"
+			dataItem.path: "/Settings/FoxEssMicro/PowerLimitUntested"
+			writeAccessLevel: PluginAccessLevel.Installer
+			preferredVisible: curState.dataItem.valid
+		}
+
 		// values only, not shown
 		PluginListText { id: updInstalled; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Update/Installed"; preferredVisible: false }
 		PluginListText { id: updAvailable; dataItem.serviceType: "foxessmicro"; dataItem.path: "/Update/Available"; preferredVisible: false }

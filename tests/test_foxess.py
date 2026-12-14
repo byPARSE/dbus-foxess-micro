@@ -259,8 +259,14 @@ class GuiPluginTest(unittest.TestCase):
                 self.assertIn(path, upd)
             cur = self.page(variant, "FoxESS_Curtail.qml")
             from foxess.curtail import CurtailService
+            menu = self.page(variant, self.build.SETTINGS_PAGE)
             for key, (path, *_rest) in CurtailService.SETTINGS.items():
-                self.assertIn(path.rsplit("/", 1)[1], cur, key)
+                self.assertIn(path.rsplit("/", 1)[1], menu if key == "untested" else cur, key)
+            page = self.page(variant, self.build.PAGE)
+            self.assertIn('"/Settings/FoxEssMicro/Inverter/"', page)
+            self.assertIn('"/PowerLimit"', page)
+            from foxess.curtail import inverter_setting
+            self.assertEqual(inverter_setting("66Q-1/2"), "/Settings/FoxEssMicro/Inverter/66Q_1_2/PowerLimit")
             for path in ("/Curtail/State", "/Curtail/Contact", "/Curtail/InputType", "/Curtail/SetGenericIO"):
                 self.assertIn(path, cur)
             menu = self.page(variant, self.build.SETTINGS_PAGE)
@@ -307,7 +313,7 @@ class GuiPluginTest(unittest.TestCase):
             return None
 
         de = self.build.write_qm({k: v["de"] for k, v in self.build.TRANSLATIONS.items()}, "de")
-        self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "PV-Strings")
+        self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "PV-Strings & Leistungsgrenze")
         self.assertEqual(lookup(de, "foxessmicro_update_title"), "Software-Update")
         self.assertIsNone(lookup(de, "unknown"))
 
@@ -592,8 +598,8 @@ class CommandProtocolTest(unittest.TestCase):
         self.assertFalse(protocol.supports_power_limit("", ""))
 
 
-class CurtailCoreTest(unittest.TestCase):
-    """foxess/curtail.py with simulated inverters answering at once."""
+class CurtailHelpers:
+    """Simulated inverters that answer at once (mixin for the curtailment tests)."""
 
     def setUp(self):
         from foxess import curtail
@@ -632,6 +638,9 @@ class CurtailCoreTest(unittest.TestCase):
     def writes(self):
         return [(s, v) for s, f, v in self.sent if f == protocol.FN_WRITE_SINGLE]
 
+class CurtailCoreTest(CurtailHelpers, unittest.TestCase):
+    """foxess/curtail.py: feed-in curtailment."""
+
     def test_curtail_and_restore_the_inverters_own_limit(self):
         S = self.curtail
         self.regs = {"A": 100, "B": 50}          # B: 1200 W model limited to 600 W by its owner
@@ -648,8 +657,8 @@ class CurtailCoreTest(unittest.TestCase):
 
         c.set_contact(True)                       # control box closes the contact
         self.assertEqual(c.state, S.STATE_ACTIVE)
-        self.assertEqual(c.target_percent(), 30)  # 600 W of 2000 W
-        self.assertEqual(self.regs, {"A": 30, "B": 30})
+        # 600 W of the normal 800 + 600 W, in proportion: 42 % of 800 W, 21 % of 1200 W
+        self.assertEqual(self.regs, {"A": 42, "B": 21})
         self.assertEqual(self.published["/Curtail/Power"], 600)
 
         c.set_contact(False)                      # signal gone: back to each own limit
@@ -679,7 +688,7 @@ class CurtailCoreTest(unittest.TestCase):
         self.assertEqual(self.writes(), [])
         self.assertIn((("Q", protocol.FN_READ_HOLDING, 1)), self.sent)
         self.assertIn("Q1-2400-E", self.published["/Curtail/Message"])
-        self.assertIsNone(c.target_percent())
+        self.assertIsNone(c.factor())
 
     def test_restart_while_curtailed_keeps_the_base(self):
         S = self.curtail
@@ -743,6 +752,70 @@ class CurtailCoreTest(unittest.TestCase):
         now[0] += S.RETRY + 1
         c.step()
         self.assertEqual(self.regs["A"], 50)
+
+
+class PowerLimitTest(CurtailHelpers, unittest.TestCase):
+    """Permanent limit per inverter, combined with §9, and the experimental switch."""
+
+    def test_permanent_limit_and_back(self):
+        self.regs = {"A": 100}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        c.set_limit("A", 600)
+        self.assertEqual(self.regs["A"], 75)
+        self.assertEqual(c.inverters["A"].written, 75)
+        c.set_limit("A", 0)                       # no own limit any more: the original again
+        self.assertEqual(self.regs["A"], 100)
+        self.assertIsNone(c.inverters["A"].written)
+
+    def test_permanent_limit_survives_reconnect_and_curtailment_on_top(self):
+        S = self.curtail
+        self.regs = {"A": 100, "B": 100}
+        c = self.core()
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)
+        self.online(c, "B", "Carport", "M1-1200-E", "1.80", 1200)
+        c.set_limit("A", 600)
+        self.assertEqual(self.regs, {"A": 75, "B": 100})
+        c.set_settings(S.Settings(True, 1, S.ACTIVE_WHEN_CLOSED, 900))
+        c.set_contact(True)                       # 900 W of normal 600 + 1200 W: half each
+        self.assertEqual(self.regs, {"A": 37, "B": 50})
+        c.set_contact(False)
+        self.assertEqual(self.regs, {"A": 75, "B": 100})
+        n = len(self.sent)
+        self.online(c, "A", "Garage", "M1-800-E", "1.80", 800)   # next morning: 75 % still in
+        self.assertEqual(len(self.writes()), len([x for x in self.sent[:n] if x[1] == protocol.FN_WRITE_SINGLE]))
+        self.assertEqual(c.inverters["A"].base, 100)
+
+    def test_untested_model_needs_the_switch_and_a_plausible_register(self):
+        self.regs = {"Q": 100, "X": 5000}
+        c = self.core()
+        self.online(c, "Q", "Dach", "Q1-2400-E", "1.90", 2400)
+        self.online(c, "X", "Fremd", "Q1-2000-E", "1.90", 2000)
+        c.set_limit("Q", 1200)
+        c.set_limit("X", 1000)
+        self.assertEqual(self.writes(), [])
+        c.set_untested(True)
+        self.assertEqual(self.regs, {"Q": 50, "X": 5000})     # X: 5000 is no percentage
+        self.assertEqual(self.published.get("/Curtail/Message", "").count("50 %"), 1)
+
+    def test_write_not_taken_is_reported(self):
+        self.regs = {"Q": 100}
+        c = self.core()
+        self.online(c, "Q", "Dach", "Q1-2400-E", "1.90", 2400)
+        c.set_untested(True)
+        real = self.send
+
+        def ignoring(serial, function, address, value, done):
+            if function == protocol.FN_WRITE_SINGLE:     # answers OK but keeps the old value
+                self.sent.append((serial, function, value))
+                done(protocol.CommandResult(True, value))
+            else:
+                real(serial, function, address, value, done)
+        c.send = ignoring
+        c.set_limit("Q", 1200)
+        self.assertIn("100", c.inverters["Q"].error)
+        self.assertEqual(c.inverters["Q"].current, 100)
+        self.assertIsNone(c.inverters["Q"].written)
 
 
 class ServerCommandTest(unittest.TestCase):

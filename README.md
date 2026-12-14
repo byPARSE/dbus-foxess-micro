@@ -59,7 +59,7 @@ Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 ### PV strings on the GX display
 
 The Victron GUI shows no strings for PV inverters. A small **GUI plugin** adds a page for it:
-*Settings → Devices → <inverter> → **PV strings*** (at the bottom of the device page). It lists
+*Settings → Devices → <inverter> → **PV strings & power limit*** (at the bottom of the device page). It lists
 voltage, current and power of each input, the total PV power and the temperature. The page
 follows the GUI language: English and German; other languages show English.
 
@@ -87,6 +87,15 @@ can build one in the portal: **Advanced → custom widget**, then choose the Fox
 and its tracker values (up to 6 per widget, e.g. one widget for the power of all inputs and
 one for the voltages). Tested with an Ekrano GX (Venus OS 3.86).
 
+### Power limit per inverter *(develop, experimental)*
+
+Each inverter can get a **permanent power limit in watts**: *Settings → Devices → <inverter> →
+PV strings & power limit → Permanent power limit*. 0 W keeps the limit set in the inverter. The
+value is stored in the inverter (% of its rated power, steps of 1 %) and set again when it
+reconnects. The page also shows the limit read back from the inverter and its **original**
+limit; with 0 W the inverter gets the original limit back. The feed-in limit below limits
+further on top of it.
+
 ### Feed-in limit (§9 EEG) *(develop, experimental)*
 
 In Germany the grid operator's control box (ripple control receiver / FNN Steuerbox) can order
@@ -104,18 +113,21 @@ keep feeding in. With this function the service limits them too:
    The page shows the type and has a button to change it.
 
 The page shows the state (off / ready / **active**), the contact and the limit of every
-inverter. The power limit is the inverter's own setting in % of its rated power; the total is
-split in proportion to the rated powers. **An inverter's own lower limit (e.g. 800 W) is read
-first and restored afterwards**, the service never raises it.
+inverter. The total is split in proportion to the inverters' normal limits (permanent limit,
+else the original one) and never goes above them.
+
+**Which inverters are limited:**
 
 | Inverter | Power limit |
 |---|---|
 | M1 with firmware **1.80** or newer | is set (verified by [foxess_local](https://github.com/040medien/foxess_local)) |
-| M1 older than 1.80, **Q1** | only read and shown (*PV strings* page); not set until it has been verified on such a device |
+| M1 older than 1.80, **Q1** | only read and shown, unless *Set limits on untested models (experimental)* is switched on (*Settings → Integrations → UI plugins → FoxESS*). Then it is set only if the register reads a plausible 0–100 %, and every value is read back. Please check that the AC power really follows. |
 
-Settings: localsettings `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`.
-State: `com.victronenergy.foxessmicro` `/Curtail/...`, per inverter `/PowerLimit/Percent` and
-`/PowerLimit/Supported`. Every change is logged.
+Settings (localsettings): `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`,
+`/Settings/FoxEssMicro/PowerLimitUntested`, `/Settings/FoxEssMicro/Inverter/<serial>/PowerLimit`.
+State: `com.victronenergy.foxessmicro` `/Curtail/...`, per inverter `/PowerLimit/Percent`,
+`/PowerLimit/Original` and `/PowerLimit/Supported` (0 only read, 1 verified, 2 experimental).
+Every change is logged.
 
 ## Installation
 
@@ -160,7 +172,7 @@ The service lives in `/data`, so it survives firmware updates. It is started via
 ### Updates
 
 **From the GUI (Remote Console or GX display):** *Settings → Integrations → UI plugins →
-**FoxESS***, or *PV strings → Software update*. The page shows the installed and the available
+**FoxESS***, or *PV strings & power limit → Software update*. The page shows the installed and the available
 version and has a button to install it. The update channel can be chosen there:
 
 | Channel | Installs |
@@ -326,8 +338,7 @@ service logs which process holds it and retries every 30 s.
 
 - **Updates about every 90 s.** That is how often the inverters send. Not suitable for fast
   control loops such as zero feed-in.
-- **Power limit** only for the feed-in limit (§9 EEG) above, and only set on M1 from firmware
-  1.80; Q1 is read only for now.
+- **Power limit** verified only on M1 from firmware 1.80; on Q1 only experimental.
 - **Fault codes:** the Q1 fault format is still unknown, so there are no fault codes, only the
   operating state.
 - **Daily yield:** calculated by the Victron system / VRM from the lifetime counter.

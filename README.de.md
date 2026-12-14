@@ -60,7 +60,7 @@ Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 
 Die Victron-Oberfläche zeigt bei PV-Wechselrichtern keine Strings an. Ein kleines
 **GUI-Plugin** ergänzt dafür eine Seite: *Einstellungen → Geräte → <Wechselrichter> →
-**PV-Strings*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
+**PV-Strings & Leistungsgrenze*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
 Eingangs, die PV-Gesamtleistung und die Temperatur. Die Seite folgt der Sprache der Oberfläche:
 Deutsch und Englisch, andere Sprachen zeigen Englisch.
 
@@ -89,6 +89,16 @@ Widget**, dann den FoxESS-PV-Wechselrichter und seine Tracker-Werte wählen (bis
 Widget, z. B. ein Widget für die Leistung aller Eingänge und eins für die Spannungen).
 Getestet mit einem Ekrano GX (Venus OS 3.86).
 
+### Leistungsgrenze pro Wechselrichter *(develop, experimentell)*
+
+Jeder Wechselrichter kann eine **dauerhafte Leistungsgrenze in Watt** bekommen: *Einstellungen →
+Geräte → <Wechselrichter> → PV-Strings & Leistungsgrenze → Dauerhafte Leistungsgrenze*. 0 W lässt
+die im Wechselrichter eingestellte Grenze, wie sie ist. Der Wert wird im Wechselrichter
+gespeichert (% seiner Nennleistung, Schritte von 1 %) und bei jeder neuen Verbindung wieder
+gesetzt. Die Seite zeigt auch die aus dem Wechselrichter zurückgelesene Grenze und seine
+**ursprüngliche** Grenze; mit 0 W bekommt er diese zurück. Die Einspeisebegrenzung unten regelt
+zusätzlich darunter.
+
 ### Einspeisebegrenzung (§9 EEG) *(develop, experimentell)*
 
 Die Steuerbox des Netzbetreibers (Rundsteuerempfänger / FNN-Steuerbox) fordert eine
@@ -108,19 +118,21 @@ auch sie ab:
    Eingänge). Die Seite zeigt den Typ und hat einen Knopf zum Umstellen.
 
 Die Seite zeigt den Zustand (aus / bereit / **aktiv**), den Kontakt und die Grenze jedes
-Wechselrichters. Die Leistungsgrenze ist die Einstellung im Wechselrichter in % seiner
-Nennleistung; die Gesamtleistung wird im Verhältnis der Nennleistungen aufgeteilt. **Eine eigene,
-niedrigere Grenze eines Wechselrichters (z. B. 800 W) wird vorher gelesen und danach
-wiederhergestellt**, der Dienst hebt sie nie an.
+Wechselrichters. Die Gesamtleistung wird im Verhältnis der normalen Grenzen der Wechselrichter
+aufgeteilt (dauerhafte Grenze, sonst die ursprüngliche) und liegt nie darüber.
+
+**Welche Wechselrichter begrenzt werden:**
 
 | Wechselrichter | Leistungsgrenze |
 |---|---|
 | M1 mit Firmware **1.80** oder neuer | wird gesetzt (geprüft von [foxess_local](https://github.com/040medien/foxess_local)) |
-| M1 älter als 1.80, **Q1** | wird nur gelesen und angezeigt (Seite *PV-Strings*); gesetzt erst, wenn es an so einem Gerät geprüft ist |
+| M1 älter als 1.80, **Q1** | wird nur gelesen und angezeigt, außer *Grenzen auch bei ungeprüften Modellen setzen (experimentell)* ist eingeschaltet (*Einstellungen → Integrationen → UI-Plugins → FoxESS*). Dann wird nur gesetzt, wenn das Register einen plausiblen Wert von 0–100 % liefert, und jeder Wert wird zurückgelesen. Bitte prüfen, ob die AC-Leistung wirklich folgt. |
 
-Einstellungen: localsettings `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`.
-Zustand: `com.victronenergy.foxessmicro` `/Curtail/...`, pro Wechselrichter `/PowerLimit/Percent`
-und `/PowerLimit/Supported`. Jede Änderung steht im Log.
+Einstellungen (localsettings): `/Settings/FoxEssMicro/Curtail/{Enabled,Input,ActiveWhen,Power}`,
+`/Settings/FoxEssMicro/PowerLimitUntested`, `/Settings/FoxEssMicro/Inverter/<Seriennummer>/PowerLimit`.
+Zustand: `com.victronenergy.foxessmicro` `/Curtail/...`, pro Wechselrichter `/PowerLimit/Percent`,
+`/PowerLimit/Original` und `/PowerLimit/Supported` (0 nur gelesen, 1 geprüft, 2 experimentell).
+Jede Änderung steht im Log.
 
 ## Installation
 
@@ -167,7 +179,7 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 ### Updates
 
 **Aus der Oberfläche (Remote Console oder GX-Display):** *Einstellungen → Integrationen →
-UI-Plugins → **FoxESS***, oder *PV-Strings → Software-Update*. Die Seite zeigt installierte und
+UI-Plugins → **FoxESS***, oder *PV-Strings & Leistungsgrenze → Software-Update*. Die Seite zeigt installierte und
 verfügbare Version und hat einen Knopf zum Installieren. Dort lässt sich auch der Update-Kanal
 wählen:
 
@@ -335,8 +347,7 @@ meldet der Dienst im Log, welcher Prozess ihn hält, und versucht es alle 30 s e
 
 - **Aktualisierung etwa alle 90 s.** So oft senden die Wechselrichter. Für schnelle Regelungen,
   etwa Nulleinspeisung, eignet sich das nicht.
-- **Leistungsbegrenzung** nur für die Einspeisebegrenzung (§9 EEG) oben, und gesetzt nur bei M1
-  ab Firmware 1.80; der Q1 wird vorerst nur gelesen.
+- **Leistungsgrenze** geprüft nur bei M1 ab Firmware 1.80; beim Q1 nur experimentell.
 - **Fehlercodes:** Beim Q1 ist das Fehlerformat noch unbekannt, daher gibt es keine
   Fehlercodes, nur den Betriebszustand.
 - **Tagesertrag:** Den rechnet das Victron-System bzw. VRM aus dem Gesamtzähler.

@@ -200,6 +200,8 @@ def main() -> int:
             from foxess.curtail import CurtailService
 
             curtail = CurtailService(store=HERE.rstrip("/") + ".curtail.json")
+            for inv in cfg.inverters:      # all of them, so each gets its limit setting
+                curtail.core.add_inverter(inv.sn, inv.name, inv.maxpower)
         except Exception as exc:  # noqa: BLE001
             log.warning(t("cur.service_failed", error=exc), exc_info=True)
 

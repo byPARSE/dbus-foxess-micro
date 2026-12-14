@@ -16,6 +16,13 @@ DeviceListPluginPage {
 	// uid of a path on this inverter; empty for other devices
 	function pathUid(path) { return isFox ? devUid + path : "" }
 
+	readonly property string settingsUid: BackendConnection.serviceUidForType("settings")
+
+	// "75 % (~600 W)" for a power limit in % of the rated power
+	function percentText(pct) {
+		return pct + " %" + (maxPower.valid && maxPower.value > 0 ? " (~" + Math.round(maxPower.value * pct / 100) + " W)" : "")
+	}
+
 	Component.onCompleted: console.info("FoxESS plugin: device", devUid, "process", processName.value)
 
 	//% "PV strings"
@@ -43,10 +50,26 @@ DeviceListPluginPage {
 				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Curtail.qml", {})
 			}
 
+			ListSpinBox {
+				text: qsTrId("foxessmicro_limit_permanent")
+				caption: qsTrId("foxessmicro_limit_permanent_hint").arg(limitOriginal.valid
+						? root.percentText(limitOriginal.value) : "--")
+				dataItem.uid: root.isFox && serial.valid ? root.settingsUid + "/Settings/FoxEssMicro/Inverter/"
+						+ String(serial.value).replace(/[^A-Za-z0-9_]/g, "_") + "/PowerLimit" : ""
+				suffix: "W"
+				from: 0
+				to: maxPower.valid && maxPower.value > 0 ? maxPower.value : 100000
+				stepSize: 10
+				writeAccessLevel: VenusOS.User_AccessType_Installer
+				preferredVisible: root.isFox && serial.valid
+			}
+
 			ListText {
 				text: qsTrId("foxessmicro_power_limit")
-				secondaryText: limitPct.valid ? limitPct.value + " %" : "--"
-				caption: limitSupported.valid && limitSupported.value === 0 ? qsTrId("foxessmicro_power_limit_readonly") : ""
+				secondaryText: limitPct.valid ? root.percentText(limitPct.value) : "--"
+				caption: !limitSupported.valid ? ""
+						: limitSupported.value === 0 ? qsTrId("foxessmicro_power_limit_readonly")
+						: limitSupported.value === 2 ? qsTrId("foxessmicro_power_limit_experimental") : ""
 				preferredVisible: root.isFox && limitPct.valid
 			}
 
@@ -116,6 +139,9 @@ DeviceListPluginPage {
 	VeQuickItem { id: curPower; uid: root.updSvc + "/Curtail/Power" }
 	VeQuickItem { id: limitPct; uid: root.pathUid("/PowerLimit/Percent") }
 	VeQuickItem { id: limitSupported; uid: root.pathUid("/PowerLimit/Supported") }
+	VeQuickItem { id: limitOriginal; uid: root.pathUid("/PowerLimit/Original") }
+	VeQuickItem { id: serial; uid: root.pathUid("/Serial") }
+	VeQuickItem { id: maxPower; uid: root.pathUid("/Ac/MaxPower") }
 	VeQuickItem { id: processName; uid: root.devUid.length > 0 ? root.devUid + "/Mgmt/ProcessName" : "" }
 	VeQuickItem { id: pv1V; uid: root.pathUid("/Pv/0/V") }
 	VeQuickItem { id: pv1I; uid: root.pathUid("/Pv/0/I") }

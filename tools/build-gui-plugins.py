@@ -48,7 +48,7 @@ TITLE = "foxessmicro_pv_strings"   # translation id: list entry on the device pa
 
 # id -> {language: text}. "en" is required: gui-v2 shows the bare id without it.
 TRANSLATIONS = {
-    "foxessmicro_pv_strings": {"en": "PV strings", "de": "PV-Strings"},
+    "foxessmicro_pv_strings": {"en": "PV strings & power limit", "de": "PV-Strings & Leistungsgrenze"},
     "foxessmicro_no_data": {"en": "No FoxESS string data for this device.",
                             "de": "Keine FoxESS-String-Daten für dieses Gerät."},
     "foxessmicro_waiting": {"en": "Waiting for data...", "de": "Warte auf Daten..."},
@@ -106,9 +106,10 @@ TRANSLATIONS = {
     "foxessmicro_contact_open": {"en": "open", "de": "offen"},
     "foxessmicro_curtail_power": {"en": "Power while limited", "de": "Leistung bei Abregelung"},
     "foxessmicro_curtail_power_hint": {
-        "en": "Total of all FoxESS inverters. 0 W = no feed-in. An inverter's own lower limit stays.",
-        "de": "Summe aller FoxESS-Wechselrichter. 0 W = keine Einspeisung. Eine eigene, niedrigere Grenze "
-              "eines Wechselrichters bleibt."},
+        "en": "Total of all FoxESS inverters, split in proportion to their normal limits and never above them. "
+              "0 W = no feed-in.",
+        "de": "Summe aller FoxESS-Wechselrichter, aufgeteilt im Verhältnis ihrer normalen Grenzen und nie darüber. "
+              "0 W = keine Einspeisung."},
     "foxessmicro_curtail_contact": {"en": "Contact at digital input %1", "de": "Kontakt an Digitaleingang %1"},
     "foxessmicro_curtail_type_hint": {
         "en": "Input type is \"%1\". To be read it must be \"Generic I/O\".",
@@ -116,13 +117,31 @@ TRANSLATIONS = {
     "foxessmicro_curtail_set_generic": {"en": "Set digital input %1 to Generic I/O",
                                         "de": "Digitaleingang %1 auf Generic I/O stellen"},
     "foxessmicro_curtail_set": {"en": "Set", "de": "Umstellen"},
-    "foxessmicro_power_limit": {"en": "Power limit", "de": "Leistungsgrenze"},
+    "foxessmicro_power_limit": {"en": "Limit in the inverter", "de": "Grenze im Wechselrichter"},
     "foxessmicro_power_limit_readonly": {
-        "en": "Read only: setting it is verified on M1 with firmware 1.80 or newer only.",
-        "de": "Nur gelesen: Setzen ist nur bei M1 ab Firmware 1.80 geprüft."},
+        "en": "Only read. Setting it is verified on M1 from firmware 1.80; for other models switch on \"untested "
+              "models\" under Settings → Integrations → UI plugins → FoxESS.",
+        "de": "Nur gelesen. Setzen ist bei M1 ab Firmware 1.80 geprüft; für andere Modelle „ungeprüfte Modelle“ "
+              "unter Einstellungen → Integrationen → UI-Plugins → FoxESS einschalten."},
+    "foxessmicro_power_limit_experimental": {
+        "en": "Experimental: not verified on this model yet. Check that the AC power really stays below the limit.",
+        "de": "Experimentell: bei diesem Modell noch nicht geprüft. Bitte prüfen, ob die AC-Leistung wirklich "
+              "unter der Grenze bleibt."},
+    "foxessmicro_limit_permanent": {"en": "Permanent power limit", "de": "Dauerhafte Leistungsgrenze"},
+    "foxessmicro_limit_permanent_hint": {
+        "en": "0 W = keep the inverter's own limit (originally %1). Set in steps of 1 % of the rated power.",
+        "de": "0 W = Grenze des Wechselrichters behalten (ursprünglich %1). Gesetzt wird in Schritten von 1 % "
+              "der Nennleistung."},
+    "foxessmicro_untested": {"en": "Set limits on untested models (experimental)",
+                             "de": "Grenzen auch bei ungeprüften Modellen setzen (experimentell)"},
+    "foxessmicro_untested_hint": {
+        "en": "For Q1 and for M1 before firmware 1.80 it is not known yet whether the inverter applies the limit. "
+              "Only for testing: each inverter's page shows the limit read back from it.",
+        "de": "Bei Q1 und bei M1 vor Firmware 1.80 ist noch nicht bekannt, ob der Wechselrichter die Grenze "
+              "umsetzt. Nur zum Testen: die Seite jedes Wechselrichters zeigt die zurückgelesene Grenze."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.4"     # raise when the pages change
+PLUGIN_VERSION = "1.5"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page

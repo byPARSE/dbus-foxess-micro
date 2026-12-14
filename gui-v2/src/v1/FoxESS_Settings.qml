@@ -35,6 +35,14 @@ Page {
 				preferredVisible: curState.valid
 				onClicked: Global.pageManager.pushPage("qrc:/FoxESS/FoxESS_Curtail.qml", {})
 			}
+
+			ListSwitch {
+				text: qsTrId("foxessmicro_untested")
+				caption: qsTrId("foxessmicro_untested_hint")
+				dataItem.uid: BackendConnection.serviceUidForType("settings") + "/Settings/FoxEssMicro/PowerLimitUntested"
+				writeAccessLevel: VenusOS.User_AccessType_Installer
+				preferredVisible: curState.valid
+			}
 		}
 	}
 
