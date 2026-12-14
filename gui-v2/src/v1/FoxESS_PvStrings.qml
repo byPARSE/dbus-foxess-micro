@@ -1,4 +1,4 @@
-// FoxESS micro inverter: values of each PV input (string).
+// FoxESS micro inverter: device page "FoxESS" (PV strings, power limit, links to update and feed-in limit).
 // For gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), gui-v2's internal types
 // (the only way there). gui-v2/src/v2 is the same for v1.4.3+ (Victron.GuiPlugins).
 
@@ -25,7 +25,7 @@ DeviceListPluginPage {
 
 	Component.onCompleted: console.info("FoxESS plugin: device", devUid, "process", processName.value)
 
-	//% "PV strings"
+	//% "FoxESS"
 	title: qsTrId("foxessmicro_pv_strings")
 
 	GradientListView {

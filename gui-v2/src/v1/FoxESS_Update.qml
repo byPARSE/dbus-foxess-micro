@@ -1,5 +1,5 @@
 // dbus-foxess-micro: software update from the GUI (Settings -> Integrations ->
-// UI plugins -> FoxESS, and from the "PV strings" page).
+// UI plugins -> FoxESS, and from the device page "FoxESS").
 // For gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), gui-v2's internal types.
 // Values come from com.victronenergy.foxessmicro (foxess/updater.py).
 import QtQuick

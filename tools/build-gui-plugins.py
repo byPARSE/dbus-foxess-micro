@@ -11,7 +11,7 @@ One plugin "FoxESS" in two variants, because gui-v2 changed its plugin API
 - v1: gui-v2 v1.2.14 .. v1.3.x (Venus OS 3.70 .. 3.8x), internal types
 - v2: gui-v2 v1.4.3+ (Venus OS 3.90+), stable API Victron.GuiPlugins
 
-Both add the page "PV strings" to the device page of every device with product
+Both add the page "FoxESS" (PV strings, power limit) to the device page of every device with product
 id 0xFFFF (Settings -> Devices -> <inverter>; it only shows data for
 dbus-foxess-micro inverters) and the menu Settings -> Integrations -> UI plugins
 -> FoxESS with the pages "Software update" and "Feed-in limit (§9 EEG)".
@@ -48,7 +48,8 @@ TITLE = "foxessmicro_pv_strings"   # translation id: list entry on the device pa
 
 # id -> {language: text}. "en" is required: gui-v2 shows the bare id without it.
 TRANSLATIONS = {
-    "foxessmicro_pv_strings": {"en": "PV strings & power limit", "de": "PV-Strings & Leistungsgrenze"},
+    # list entry on the device page and title of that page
+    "foxessmicro_pv_strings": {"en": "FoxESS", "de": "FoxESS"},
     "foxessmicro_no_data": {"en": "No FoxESS string data for this device.",
                             "de": "Keine FoxESS-String-Daten für dieses Gerät."},
     "foxessmicro_waiting": {"en": "Waiting for data...", "de": "Warte auf Daten..."},
@@ -141,7 +142,7 @@ TRANSLATIONS = {
               "umsetzt. Nur zum Testen: die Seite jedes Wechselrichters zeigt die zurückgelesene Grenze."},
 }
 LANGUAGES = ("en", "de")
-PLUGIN_VERSION = "1.5"     # raise when the pages change
+PLUGIN_VERSION = "1.6"     # raise when the pages change
 
 # variant -> gui-v2 versions; the pages have the same file names in both
 PAGE = "FoxESS_PvStrings.qml"       # device sub-page

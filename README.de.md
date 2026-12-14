@@ -60,7 +60,7 @@ Victron: Cerbo GX / Ekrano GX mit Venus OS 3.x.
 
 Die Victron-Oberfläche zeigt bei PV-Wechselrichtern keine Strings an. Ein kleines
 **GUI-Plugin** ergänzt dafür eine Seite: *Einstellungen → Geräte → <Wechselrichter> →
-**PV-Strings & Leistungsgrenze*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
+**FoxESS*** (ganz unten auf der Geräteseite). Dort stehen Spannung, Strom und Leistung jedes
 Eingangs, die PV-Gesamtleistung und die Temperatur. Die Seite folgt der Sprache der Oberfläche:
 Deutsch und Englisch, andere Sprachen zeigen Englisch.
 
@@ -92,7 +92,7 @@ Getestet mit einem Ekrano GX (Venus OS 3.86).
 ### Leistungsgrenze pro Wechselrichter *(develop, experimentell)*
 
 Jeder Wechselrichter kann eine **dauerhafte Leistungsgrenze in Watt** bekommen: *Einstellungen →
-Geräte → <Wechselrichter> → PV-Strings & Leistungsgrenze → Dauerhafte Leistungsgrenze*. 0 W lässt
+Geräte → <Wechselrichter> → FoxESS → Dauerhafte Leistungsgrenze*. 0 W lässt
 die im Wechselrichter eingestellte Grenze, wie sie ist. Der Wert wird im Wechselrichter
 gespeichert (% seiner Nennleistung, Schritte von 1 %) und bei jeder neuen Verbindung wieder
 gesetzt. Die Seite zeigt auch die aus dem Wechselrichter zurückgelesene Grenze und seine
@@ -179,7 +179,7 @@ Der Dienst liegt unter `/data` und übersteht dadurch Firmware-Updates, gestarte
 ### Updates
 
 **Aus der Oberfläche (Remote Console oder GX-Display):** *Einstellungen → Integrationen →
-UI-Plugins → **FoxESS***, oder *PV-Strings & Leistungsgrenze → Software-Update*. Die Seite zeigt installierte und
+UI-Plugins → **FoxESS***, oder *Einstellungen → Geräte → <Wechselrichter> → FoxESS → Software-Update*. Die Seite zeigt installierte und
 verfügbare Version und hat einen Knopf zum Installieren. Dort lässt sich auch der Update-Kanal
 wählen:
 

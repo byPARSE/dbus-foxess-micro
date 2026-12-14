@@ -59,7 +59,7 @@ Victron: Cerbo GX / Ekrano GX with Venus OS 3.x.
 ### PV strings on the GX display
 
 The Victron GUI shows no strings for PV inverters. A small **GUI plugin** adds a page for it:
-*Settings → Devices → <inverter> → **PV strings & power limit*** (at the bottom of the device page). It lists
+*Settings → Devices → <inverter> → **FoxESS*** (at the bottom of the device page). It lists
 voltage, current and power of each input, the total PV power and the temperature. The page
 follows the GUI language: English and German; other languages show English.
 
@@ -90,7 +90,7 @@ one for the voltages). Tested with an Ekrano GX (Venus OS 3.86).
 ### Power limit per inverter *(develop, experimental)*
 
 Each inverter can get a **permanent power limit in watts**: *Settings → Devices → <inverter> →
-PV strings & power limit → Permanent power limit*. 0 W keeps the limit set in the inverter. The
+FoxESS → Permanent power limit*. 0 W keeps the limit set in the inverter. The
 value is stored in the inverter (% of its rated power, steps of 1 %) and set again when it
 reconnects. The page also shows the limit read back from the inverter and its **original**
 limit; with 0 W the inverter gets the original limit back. The feed-in limit below limits
@@ -172,7 +172,7 @@ The service lives in `/data`, so it survives firmware updates. It is started via
 ### Updates
 
 **From the GUI (Remote Console or GX display):** *Settings → Integrations → UI plugins →
-**FoxESS***, or *PV strings & power limit → Software update*. The page shows the installed and the available
+**FoxESS***, or *Settings → Devices → <inverter> → FoxESS → Software update*. The page shows the installed and the available
 version and has a button to install it. The update channel can be chosen there:
 
 | Channel | Installs |

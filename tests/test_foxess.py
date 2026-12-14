@@ -313,7 +313,7 @@ class GuiPluginTest(unittest.TestCase):
             return None
 
         de = self.build.write_qm({k: v["de"] for k, v in self.build.TRANSLATIONS.items()}, "de")
-        self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "PV-Strings & Leistungsgrenze")
+        self.assertEqual(lookup(de, "foxessmicro_pv_strings"), "FoxESS")
         self.assertEqual(lookup(de, "foxessmicro_update_title"), "Software-Update")
         self.assertIsNone(lookup(de, "unknown"))
 

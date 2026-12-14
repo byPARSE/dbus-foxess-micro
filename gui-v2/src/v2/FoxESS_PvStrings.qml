@@ -1,4 +1,4 @@
-// FoxESS micro inverter: values of each PV input (string).
+// FoxESS micro inverter: device page "FoxESS" (PV strings, power limit, links to update and feed-in limit).
 // For gui-v2 v1.4.3+ (Venus OS 3.90+), stable plugin API Victron.GuiPlugins.
 import QtQuick
 import Victron.GuiPlugins
@@ -18,7 +18,7 @@ PluginDevicePage {
 		return pct + " %" + (max > 0 ? " (~" + Math.round(max * pct / 100) + " W)" : "")
 	}
 
-	//% "PV strings"
+	//% "FoxESS"
 	title: qsTrId("foxessmicro_pv_strings")
 
 	PluginItemListView {
